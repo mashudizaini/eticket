@@ -7,9 +7,24 @@ import jwt
 from app.database import get_db, get_oracle_db
 from app.config import get_settings
 from app.schemas.user import UserLogin, Token, UserResponse
+from app.dependencies import get_current_user, CurrentUser
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 settings = get_settings()
+
+
+@router.get("/me")
+def get_me(current_user: CurrentUser = Depends(get_current_user)):
+    """Data user yang sedang login (dari Keycloak SSO), termasuk team/role untuk otorisasi UI."""
+    return {
+        "person_id": current_user.person_id,
+        "username": current_user.username,
+        "employee_number": current_user.employee_number,
+        "team": current_user.team,
+        "role": current_user.role,
+        "full_name": current_user.full_name,
+        "email": current_user.email,
+    }
 
 
 def create_access_token(data: dict) -> str:

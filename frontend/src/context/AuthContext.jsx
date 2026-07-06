@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
 import keycloak from '../keycloak'
+import api from '../services/api'
 
 const AuthContext = createContext(null)
 
@@ -48,6 +49,21 @@ export function AuthProvider({ children }) {
     setRoles(clientRoles)
     setAuthenticated(true)
     setLoading(false)
+
+    // Lengkapi user dengan team/role dari backend (dibutuhkan untuk otorisasi tombol seperti Assign PIC)
+    api.get('/auth/me')
+      .then(({ data }) => {
+        setUser((prev) => ({
+          ...prev,
+          team:           data.team,
+          role:           data.role,
+          employeeNumber: data.employee_number,
+          personId:       data.person_id,
+        }))
+      })
+      .catch((err) => {
+        console.error('[E-Ticket] Failed to fetch user profile:', err)
+      })
   }
 
   const logout = useCallback(() => {
