@@ -169,8 +169,9 @@ export default function TicketDetail() {
 
   if (!ticket) return null
 
-  const canAssign = ['IT', 'PLANT', 'ADM'].includes(user?.team) && ticket.status === 'new'
-  const canAction = ['IT', 'PLANT'].includes(user?.team) && ['in_progress', 'pending'].includes(ticket.status)
+  const userTeam = user?.team?.trim().toUpperCase()
+  const canAssign = ['IT', 'PLANT', 'ADM'].includes(userTeam) && ticket.status === 'new'
+  const canAction = ['IT', 'PLANT'].includes(userTeam) && ['in_progress', 'pending'].includes(ticket.status)
   const canClose = ticket.requester_name === user?.employee_number && ticket.status === 'resolved'
 
   return (
