@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
 import keycloak from '../keycloak'
 import api from '../services/api'
 
@@ -9,8 +9,14 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [roles, setRoles] = useState([])
   const [loading, setLoading] = useState(true)
+  // React 18 StrictMode menjalankan effect 2x saat dev — keycloak.init() tidak boleh
+  // dipanggil dua kali (authorization code hanya sekali pakai), atau akan redirect loop.
+  const initStarted = useRef(false)
 
   useEffect(() => {
+    if (initStarted.current) return
+    initStarted.current = true
+
     keycloak
       .init({
         onLoad: 'login-required',
