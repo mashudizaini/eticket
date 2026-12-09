@@ -42,6 +42,7 @@ export default function Tickets() {
   const [filters, setFilters] = useState({
     status: searchParams.get('filter') || '',
     priority: '',
+    pic: '',
   })
 
   useEffect(() => {
@@ -89,6 +90,13 @@ export default function Tickets() {
       filtered = filtered.filter((t) => t.priority === filters.priority)
     }
 
+    // PIC filter ('__none__' = tiket tanpa PIC)
+    if (filters.pic === '__none__') {
+      filtered = filtered.filter((t) => !t.pic_name)
+    } else if (filters.pic) {
+      filtered = filtered.filter((t) => t.pic_name === filters.pic)
+    }
+
     setTickets(filtered)
     setCurrentPage(1) // reset ke halaman pertama saat filter berubah
   }
@@ -115,6 +123,20 @@ export default function Tickets() {
     })
   }
 
+  // Daftar PIC unik dari tiket yang dimuat, urut nama
+  const picOptions = Object.values(
+    allTickets.reduce((acc, t) => {
+      if (t.pic_name && !acc[t.pic_name]) {
+        acc[t.pic_name] = { value: t.pic_name, label: t.pic_fullname || t.pic_name }
+      }
+      return acc
+    }, {})
+  ).sort((a, b) => a.label.localeCompare(b.label))
+
+  // Close date only applies to resolved/closed tickets
+  const getCloseDate = (t) =>
+    ['resolved', 'closed'].includes(t.status) && t.closed_at ? formatDate(t.closed_at) : '-'
+
   const handleDownloadExcel = () => {
     if (tickets.length === 0) return
 
@@ -129,6 +151,7 @@ export default function Tickets() {
       Requester: t.requester_fullname || t.requester_name || '-',
       PIC: t.pic_fullname || t.pic_name || '-',
       'Created At': t.created_at ? formatDate(t.created_at) : '-',
+      'Close Date': getCloseDate(t),
     }))
 
     const ws = XLSX.utils.json_to_sheet(data)
@@ -202,6 +225,19 @@ export default function Tickets() {
           <option value="high">High</option>
           <option value="critical">Critical</option>
         </select>
+        <select
+          value={filters.pic}
+          onChange={(e) => handleFilterChange('pic', e.target.value)}
+          className="border rounded-lg px-3 py-2"
+        >
+          <option value="">All PIC</option>
+          <option value="__none__">Unassigned</option>
+          {picOptions.map((p) => (
+            <option key={p.value} value={p.value}>
+              {p.label}
+            </option>
+          ))}
+        </select>
         <button
           onClick={handleDownloadExcel}
           disabled={tickets.length === 0}
@@ -253,6 +289,9 @@ export default function Tickets() {
                 <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-32">
                   Created
                 </th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-32">
+                  Close Date
+                </th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
@@ -303,6 +342,9 @@ export default function Tickets() {
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
                     {formatDate(ticket.created_at)}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
+                    {getCloseDate(ticket)}
                   </td>
                 </tr>
               ))}

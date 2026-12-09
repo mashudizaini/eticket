@@ -85,6 +85,7 @@ class TicketListResponse(BaseModel):
     pic_name: Optional[str] = None
     pic_fullname: Optional[str] = None
     created_at: Optional[datetime] = None
+    closed_at: Optional[datetime] = None
 
     class Config:
         from_attributes = True
