@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ticketsAPI } from '../services/api'
 import * as XLSX from 'xlsx'
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline'
+import { ArrowDownTrayIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline'
 
 const statusColors = {
   new: 'bg-yellow-100 text-yellow-800',
@@ -43,6 +43,7 @@ export default function Tickets() {
     status: searchParams.get('filter') || '',
     priority: '',
     pic: '',
+    search: '',
   })
 
   useEffect(() => {
@@ -95,6 +96,28 @@ export default function Tickets() {
       filtered = filtered.filter((t) => !t.pic_name)
     } else if (filters.pic) {
       filtered = filtered.filter((t) => t.pic_name === filters.pic)
+    }
+
+    // Pencarian teks: semua kata harus cocok di salah satu kolom
+    const words = filters.search.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    if (words.length) {
+      filtered = filtered.filter((t) => {
+        const haystack = [
+          t.ticket_id,
+          t.title,
+          t.requester_fullname,
+          t.requester_name,
+          t.team_desc,
+          t.department,
+          t.pic_fullname,
+          t.pic_name,
+          t.status,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        return words.every((w) => haystack.includes(w))
+      })
     }
 
     setTickets(filtered)
@@ -200,7 +223,27 @@ export default function Tickets() {
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-lg shadow p-4 mb-6 flex gap-4">
+      <div className="bg-white rounded-lg shadow p-4 mb-6 flex flex-wrap gap-4">
+        <div className="relative w-72">
+          <MagnifyingGlassIcon className="h-5 w-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={filters.search}
+            onChange={(e) => handleFilterChange('search', e.target.value)}
+            placeholder="Cari ID, judul, requester, team, PIC..."
+            className="border rounded-lg pl-10 pr-8 py-2 w-full"
+          />
+          {filters.search && (
+            <button
+              type="button"
+              onClick={() => handleFilterChange('search', '')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              title="Hapus pencarian"
+            >
+              <XMarkIcon className="h-4 w-4" />
+            </button>
+          )}
+        </div>
         <select
           value={filters.status}
           onChange={(e) => handleFilterChange('status', e.target.value)}
