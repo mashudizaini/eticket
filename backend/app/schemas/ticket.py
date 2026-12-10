@@ -78,6 +78,7 @@ class TicketListResponse(BaseModel):
     ticket_id: str
     title: Optional[str] = None
     department: Optional[str] = None
+    category: Optional[str] = None
     priority: Optional[str] = None
     status: Optional[str] = None
     requester_name: Optional[str] = None
