@@ -31,7 +31,8 @@ class Ticket(Base):
     cancelled_at = Column(DateTime(timezone=True))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
-    closed_at = Column(DateTime(timezone=True))
+    resolved_at = Column(DateTime(timezone=True))  # saat PIC resolve (tidak ditimpa saat close)
+    closed_at = Column(DateTime(timezone=True))    # saat ditutup requester / auto-close
 
     # Relationships
     attachments = relationship("TicketAttachment", back_populates="ticket", lazy="joined")

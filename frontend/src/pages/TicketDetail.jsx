@@ -341,8 +341,14 @@ export default function TicketDetail() {
                 <p className="mt-1 font-medium">{formatDate(ticket.created_at)}</p>
               </div>
               <div>
+                <p className="text-sm text-gray-500">Resolved</p>
+                <p className="mt-1 font-medium">{ticket.resolved_at ? formatDate(ticket.resolved_at) : '-'}</p>
+              </div>
+              <div>
                 <p className="text-sm text-gray-500">Closed</p>
-                <p className="mt-1 font-medium">{ticket.closed_at ? formatDate(ticket.closed_at) : '-'}</p>
+                <p className="mt-1 font-medium">
+                  {ticket.status === 'closed' && ticket.closed_at ? formatDate(ticket.closed_at) : '-'}
+                </p>
               </div>
             </div>
 

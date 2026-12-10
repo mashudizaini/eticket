@@ -88,8 +88,8 @@ def get_dashboard_stats(
     resolved_this_month = db.query(Ticket).filter(
         base_filter,
         Ticket.status.in_([STATUS_RESOLVED, STATUS_CLOSED]),
-        extract('month', Ticket.closed_at) == current_month,
-        extract('year', Ticket.closed_at) == current_year
+        extract('month', Ticket.resolved_at) == current_month,
+        extract('year', Ticket.resolved_at) == current_year
     ).count()
 
     closed_this_month = db.query(Ticket).filter(

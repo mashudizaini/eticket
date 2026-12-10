@@ -156,9 +156,9 @@ export default function Tickets() {
     }, {})
   ).sort((a, b) => a.label.localeCompare(b.label))
 
-  // Close date only applies to resolved/closed tickets
-  const getCloseDate = (t) =>
-    ['resolved', 'closed'].includes(t.status) && t.closed_at ? formatDate(t.closed_at) : '-'
+  // Resolved = saat PIC resolve; Closed = saat requester close / auto-close
+  const getResolvedDate = (t) => (t.resolved_at ? formatDate(t.resolved_at) : '-')
+  const getClosedDate = (t) => (t.status === 'closed' && t.closed_at ? formatDate(t.closed_at) : '-')
 
   const handleDownloadExcel = () => {
     if (tickets.length === 0) return
@@ -174,7 +174,8 @@ export default function Tickets() {
       Requester: t.requester_fullname || t.requester_name || '-',
       PIC: t.pic_fullname || t.pic_name || '-',
       'Created At': t.created_at ? formatDate(t.created_at) : '-',
-      'Close Date': getCloseDate(t),
+      'Resolved Date': getResolvedDate(t),
+      'Closed Date': getClosedDate(t),
     }))
 
     const ws = XLSX.utils.json_to_sheet(data)
@@ -333,7 +334,10 @@ export default function Tickets() {
                   Created
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-32">
-                  Close Date
+                  Resolved
+                </th>
+                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase w-32">
+                  Closed
                 </th>
               </tr>
             </thead>
@@ -387,7 +391,10 @@ export default function Tickets() {
                     {formatDate(ticket.created_at)}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
-                    {getCloseDate(ticket)}
+                    {getResolvedDate(ticket)}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">
+                    {getClosedDate(ticket)}
                   </td>
                 </tr>
               ))}

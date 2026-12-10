@@ -78,8 +78,8 @@ def auto_close_stale_resolved_tickets(db: Session):
 
     stale = db.query(Ticket).filter(
         Ticket.status == STATUS_RESOLVED,
-        Ticket.closed_at != None,
-        Ticket.closed_at <= cutoff,
+        Ticket.resolved_at != None,
+        Ticket.resolved_at <= cutoff,
     ).all()
 
     for ticket in stale:
@@ -555,7 +555,7 @@ def resolve_ticket(
     ticket.resolution_status = data.resolution_status
     ticket.status = STATUS_RESOLVED
     ticket.updated_at = datetime.now()
-    ticket.closed_at = datetime.now()
+    ticket.resolved_at = datetime.now()
 
     # Create history entry
     action = "ACCEPTED" if data.resolution_status == "accepted" else "DECLINED"

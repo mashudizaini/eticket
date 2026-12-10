@@ -64,6 +64,7 @@ class TicketResponse(BaseModel):
     cancelled_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
     attachments: List["TicketAttachmentResponse"] = []
     history: List["TicketHistoryResponse"] = []
@@ -86,6 +87,7 @@ class TicketListResponse(BaseModel):
     pic_name: Optional[str] = None
     pic_fullname: Optional[str] = None
     created_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
     closed_at: Optional[datetime] = None
 
     class Config:

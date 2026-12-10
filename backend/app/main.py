@@ -99,6 +99,40 @@ def startup():
             ))
     except Exception as e:
         print(f"[Startup] ERROR migrasi ticket_attachments.category: {e}")
+
+    # Migration: pisahkan tanggal resolve (resolved_at) dari tanggal close (closed_at).
+    # Dulu closed_at diisi saat resolve lalu ditimpa saat close. Idempotent: aman dijalankan
+    # setiap startup (resolve tidak lagi mengisi closed_at).
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ"
+            ))
+            # 1) Isi dari history resolve terakhir (ACCEPTED/DECLINED -> resolved)
+            conn.execute(text("""
+                UPDATE tickets t SET resolved_at = h.resolved_at
+                FROM (
+                    SELECT ticket_id, MAX(created_at) AS resolved_at
+                    FROM ticket_history
+                    WHERE new_status = 'resolved'
+                    GROUP BY ticket_id
+                ) h
+                WHERE h.ticket_id = t.id AND t.resolved_at IS NULL
+            """))
+            # 2) Tanpa history: pakai closed_at lama (untuk status resolved = tanggal resolve;
+            #    untuk status closed = perkiraan, tanggal resolve sebenarnya tidak tercatat)
+            conn.execute(text("""
+                UPDATE tickets SET resolved_at = closed_at
+                WHERE resolved_at IS NULL AND closed_at IS NOT NULL
+                  AND status IN ('resolved', 'closed')
+            """))
+            # 3) Tiket yang masih resolved belum ditutup: closed_at dikosongkan
+            conn.execute(text("""
+                UPDATE tickets SET closed_at = NULL
+                WHERE status = 'resolved' AND closed_at IS NOT NULL
+            """))
+    except Exception as e:
+        print(f"[Startup] ERROR migrasi tickets.resolved_at: {e}")
     print("[Startup] Database migration selesai.")
 
 
