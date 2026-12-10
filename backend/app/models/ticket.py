@@ -48,6 +48,8 @@ class TicketAttachment(Base):
     file_path = Column(String(500), nullable=False)
     file_type = Column(String(50))
     file_size = Column(Integer)
+    # "request" = lampiran dari requester, "evidence" = bukti saat resolve
+    category = Column(String(20), default="request", server_default="request")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Relationship

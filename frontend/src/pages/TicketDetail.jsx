@@ -10,7 +10,28 @@ import {
   XCircleIcon,
   PaperClipIcon,
   ChevronDownIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline'
+
+// Sama dengan ALLOWED_EXTENSIONS & MAX_FILE_SIZE di backend (config.py)
+const EVIDENCE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf', 'doc', 'docx', 'xls', 'xlsx']
+const EVIDENCE_MAX_SIZE = 2 * 1024 * 1024
+const EVIDENCE_MAX_FILES = 5
+
+function AttachmentLink({ att }) {
+  return (
+    <a
+      href={`/${att.file_path}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded"
+    >
+      <PaperClipIcon className="h-5 w-5 text-gray-400" />
+      <span className="text-blue-600 hover:underline">{att.file_name}</span>
+      <span className="text-sm text-gray-500">({(att.file_size / 1024).toFixed(1)} KB)</span>
+    </a>
+  )
+}
 
 const statusColors = {
   new: 'bg-yellow-100 text-yellow-800',
@@ -54,6 +75,8 @@ export default function TicketDetail() {
   // Form states
   const [assignForm, setAssignForm] = useState({ pic_id: '', pic_name: '', description: '' })
   const [finishForm, setFinishForm] = useState({ resolution_status: 'accepted', resolution: '' })
+  const [evidenceFiles, setEvidenceFiles] = useState([])
+  const [resolving, setResolving] = useState(false)
   const [postponeForm, setPostponeForm] = useState({ description: '' })
   const [cancelForm, setCancelForm] = useState({ cancel_reason: '' })
   const [closeNote, setCloseNote] = useState('')
@@ -104,14 +127,53 @@ export default function TicketDetail() {
     }
   }
 
+  const handleEvidenceSelect = (e) => {
+    const picked = Array.from(e.target.files || [])
+    e.target.value = '' // agar file yang sama bisa dipilih lagi
+    const valid = []
+    for (const file of picked) {
+      const ext = file.name.split('.').pop().toLowerCase()
+      if (!EVIDENCE_EXTENSIONS.includes(ext)) {
+        toast.error(`${file.name}: tipe file tidak diizinkan`)
+      } else if (file.size > EVIDENCE_MAX_SIZE) {
+        toast.error(`${file.name}: maksimal 2MB`)
+      } else {
+        valid.push(file)
+      }
+    }
+    setEvidenceFiles((prev) => {
+      const next = [...prev, ...valid]
+      if (next.length > EVIDENCE_MAX_FILES) {
+        toast.error(`Maksimal ${EVIDENCE_MAX_FILES} file evidence`)
+      }
+      return next.slice(0, EVIDENCE_MAX_FILES)
+    })
+  }
+
   const handleFinish = async () => {
+    if (resolving) return
+    setResolving(true)
+    // Upload evidence dulu; jika gagal, tiket tidak di-resolve
+    if (evidenceFiles.length > 0) {
+      try {
+        await ticketsAPI.uploadEvidence(id, evidenceFiles)
+        setEvidenceFiles([]) // sudah tersimpan, jangan di-upload ulang saat retry
+      } catch (error) {
+        toast.error(error.response?.data?.detail || 'Failed to upload evidence')
+        setResolving(false)
+        return
+      }
+    }
     try {
       await ticketsAPI.finish(id, finishForm)
-      toast.success('Ticket closed successfully')
+      toast.success('Ticket resolved successfully')
       setShowFinishModal(false)
       fetchTicket()
     } catch (error) {
-      toast.error('Failed to close ticket')
+      toast.error(error.response?.data?.detail || 'Failed to resolve ticket')
+      fetchTicket() // evidence yang sudah ter-upload tetap tampil
+    } finally {
+      setResolving(false)
     }
   }
 
@@ -173,6 +235,8 @@ export default function TicketDetail() {
   const canAssign = ['IT', 'PLANT', 'ADM'].includes(userTeam) && ticket.status === 'new'
   const canAction = ['IT', 'PLANT'].includes(userTeam) && ['in_progress', 'pending'].includes(ticket.status)
   const canClose = ticket.requester_name === user?.employee_number && ticket.status === 'resolved'
+  const requestAttachments = (ticket.attachments || []).filter((a) => a.category !== 'evidence')
+  const resolveEvidence = (ticket.attachments || []).filter((a) => a.category === 'evidence')
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -292,7 +356,18 @@ export default function TicketDetail() {
             {ticket.resolution && (
               <div className="mt-6 p-4 bg-green-50 rounded-lg">
                 <p className="text-sm text-gray-500 mb-2">Resolution ({ticket.resolution_status})</p>
-                <p className="text-gray-700">{ticket.resolution}</p>
+                <p className="text-gray-700 whitespace-pre-wrap">{ticket.resolution}</p>
+              </div>
+            )}
+
+            {resolveEvidence.length > 0 && (
+              <div className="mt-4">
+                <p className="text-sm text-gray-500 mb-2">Resolve Evidence</p>
+                <div className="space-y-1">
+                  {resolveEvidence.map((att) => (
+                    <AttachmentLink key={att.id} att={att} />
+                  ))}
+                </div>
               </div>
             )}
 
@@ -305,24 +380,12 @@ export default function TicketDetail() {
           </div>
 
           {/* Attachments */}
-          {ticket.attachments?.length > 0 && (
+          {requestAttachments.length > 0 && (
             <div className="bg-white rounded-lg shadow p-6">
               <h2 className="text-lg font-semibold mb-4">Attachments</h2>
               <div className="space-y-2">
-                {ticket.attachments.map((att) => (
-                  <a
-                    key={att.id}
-                    href={`/${att.file_path}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded"
-                  >
-                    <PaperClipIcon className="h-5 w-5 text-gray-400" />
-                    <span className="text-blue-600 hover:underline">{att.file_name}</span>
-                    <span className="text-sm text-gray-500">
-                      ({(att.file_size / 1024).toFixed(1)} KB)
-                    </span>
-                  </a>
+                {requestAttachments.map((att) => (
+                  <AttachmentLink key={att.id} att={att} />
                 ))}
               </div>
             </div>
@@ -435,18 +498,68 @@ export default function TicketDetail() {
                 className="w-full px-4 py-2 border rounded-lg"
               />
             </div>
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Evidence <span className="font-normal text-gray-400">(opsional)</span>
+              </label>
+              <label
+                className={`flex items-center justify-center gap-2 w-full px-4 py-3 border-2 border-dashed rounded-lg text-sm ${
+                  evidenceFiles.length >= EVIDENCE_MAX_FILES
+                    ? 'text-gray-300 cursor-not-allowed'
+                    : 'text-gray-600 hover:bg-gray-50 cursor-pointer'
+                }`}
+              >
+                <PaperClipIcon className="h-5 w-5" />
+                Pilih file
+                <input
+                  type="file"
+                  multiple
+                  accept={EVIDENCE_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                  onChange={handleEvidenceSelect}
+                  disabled={evidenceFiles.length >= EVIDENCE_MAX_FILES}
+                  className="hidden"
+                />
+              </label>
+              <p className="text-xs text-gray-400 mt-1">
+                Maks {EVIDENCE_MAX_FILES} file, 2MB per file ({EVIDENCE_EXTENSIONS.join(', ')})
+              </p>
+              {evidenceFiles.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {evidenceFiles.map((file, i) => (
+                    <li key={`${file.name}-${i}`} className="flex items-center gap-2 text-sm">
+                      <PaperClipIcon className="h-4 w-4 text-gray-400 shrink-0" />
+                      <span className="truncate flex-1">{file.name}</span>
+                      <span className="text-gray-400 shrink-0">{(file.size / 1024).toFixed(1)} KB</span>
+                      <button
+                        type="button"
+                        onClick={() => setEvidenceFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="text-gray-400 hover:text-red-600"
+                        title="Hapus"
+                      >
+                        <XMarkIcon className="h-4 w-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <div className="flex gap-3 mt-6">
               <button
-                onClick={() => setShowFinishModal(false)}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
+                onClick={() => {
+                  setShowFinishModal(false)
+                  setEvidenceFiles([])
+                }}
+                disabled={resolving}
+                className="flex-1 py-2 border rounded-lg hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleFinish}
-                className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                disabled={resolving}
+                className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
               >
-                Resolve Ticket
+                {resolving ? 'Resolving...' : 'Resolve Ticket'}
               </button>
             </div>
           </div>

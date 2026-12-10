@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS ticket_attachments (
     file_path VARCHAR(500) NOT NULL,
     file_type VARCHAR(50),
     file_size INTEGER,
+    category  VARCHAR(20) DEFAULT 'request',
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 

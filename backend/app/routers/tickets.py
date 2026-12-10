@@ -445,6 +445,87 @@ def update_progress(
     return {"message": "Progress updated", "ticket_id": ticket_id}
 
 
+@router.post("/{ticket_id}/evidence", response_model=List[TicketAttachmentResponse])
+async def upload_resolve_evidence(
+    ticket_id: str,
+    files: List[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """Upload lampiran bukti (evidence) sebelum resolve - hak akses sama dengan resolve"""
+    if current_user.team not in RESOLVE_TEAMS and current_user.employee_number not in SOLVER_EMPLOYEES:
+        raise HTTPException(
+            status_code=403,
+            detail="Only IT and PLANT teams can upload resolve evidence"
+        )
+
+    ticket = find_ticket(db, ticket_id)
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+
+    if ticket.status not in [STATUS_IN_PROGRESS, STATUS_PENDING]:
+        raise HTTPException(
+            status_code=400,
+            detail="Evidence can only be added to in_progress or pending tickets"
+        )
+
+    files = [f for f in files if f.filename]
+    if not files:
+        raise HTTPException(status_code=400, detail="No file uploaded")
+    if len(files) > 5:
+        raise HTTPException(status_code=400, detail="Maximum 5 evidence files")
+
+    # Validasi semua file dulu, baru simpan (tidak ada file tersimpan sebagian)
+    contents = []
+    for file in files:
+        ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+        if ext not in settings.ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File type not allowed: {file.filename} (allowed: {', '.join(settings.ALLOWED_EXTENSIONS)})"
+            )
+        content = await file.read()
+        if len(content) > settings.MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File too large: {file.filename} (max {settings.MAX_FILE_SIZE // (1024 * 1024)}MB)"
+            )
+        contents.append((file.filename, ext, content))
+
+    upload_dir = os.path.join(settings.UPLOAD_DIR, ticket.ticket_id)
+    os.makedirs(upload_dir, exist_ok=True)
+
+    attachments = []
+    for filename, ext, content in contents:
+        safe_name = f"{uuid.uuid4().hex[:8]}_{filename}".replace(" ", "_")
+        file_path = os.path.join(upload_dir, safe_name)
+        with open(file_path, "wb") as f:
+            f.write(content)
+
+        attachment = TicketAttachment(
+            ticket_id=ticket.id,
+            file_name=filename,
+            file_path=file_path,
+            file_type=ext,
+            file_size=len(content),
+            category="evidence",
+        )
+        db.add(attachment)
+        attachments.append(attachment)
+
+    db.add(TicketHistory(
+        ticket_id=ticket.id,
+        action="EVIDENCE",
+        description="Resolve evidence uploaded: " + ", ".join(c[0] for c in contents),
+        actor_name=current_user.employee_number,
+    ))
+
+    db.commit()
+    for a in attachments:
+        db.refresh(a)
+    return attachments
+
+
 @router.patch("/{ticket_id}/resolve")
 def resolve_ticket(
     ticket_id: str,

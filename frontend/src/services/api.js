@@ -62,6 +62,13 @@ export const ticketsAPI = {
   update:      (id, data) => api.patch(`/tickets/${id}`, data),
   assign:      (id, data) => api.patch(`/tickets/${id}/assign`, data),
   finish:      (id, data) => api.patch(`/tickets/${id}/resolve`, data),
+  uploadEvidence: (id, files) => {
+    const formData = new FormData()
+    files.forEach((file) => formData.append('files', file))
+    return api.post(`/tickets/${id}/evidence`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
   cancel:      (id, data) => api.patch(`/tickets/${id}/cancel`, data),
   getTimeline: (id)       => api.get(`/tickets/${id}/timeline`),
   getTeams:    ()         => api.get('/tickets/teams'),

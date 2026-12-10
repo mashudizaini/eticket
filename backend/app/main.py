@@ -2,7 +2,23 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+import mimetypes
 import os
+
+# Image python:slim tidak punya /etc/mime.types, sehingga file Office (docx/xlsx/...)
+# dikirim sebagai text/plain dan browser menampilkannya sebagai teks acak.
+# Daftarkan tipe lampiran yang diizinkan secara eksplisit.
+for _ext, _type in {
+    ".doc":  "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls":  "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pdf":  "application/pdf",
+    ".jpg":  "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png":  "image/png",
+}.items():
+    mimetypes.add_type(_type, _ext)
 
 from app.config import get_settings
 from app.database import engine, PostgresBase
@@ -71,6 +87,18 @@ def startup():
             except Exception:
                 pass
         conn.commit()
+
+    # Migration: kolom category lampiran (request/evidence).
+    # Transaksi terpisah: error pada migrasi di atas membatalkan seluruh transaksinya,
+    # sedangkan kolom ini WAJIB ada karena dipakai model TicketAttachment.
+    try:
+        with engine.begin() as conn:
+            conn.execute(text(
+                "ALTER TABLE ticket_attachments "
+                "ADD COLUMN IF NOT EXISTS category VARCHAR(20) DEFAULT 'request'"
+            ))
+    except Exception as e:
+        print(f"[Startup] ERROR migrasi ticket_attachments.category: {e}")
     print("[Startup] Database migration selesai.")
 
 

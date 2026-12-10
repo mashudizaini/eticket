@@ -10,6 +10,7 @@ class TicketAttachmentResponse(BaseModel):
     file_path: str
     file_type: Optional[str] = None
     file_size: Optional[int] = None
+    category: Optional[str] = "request"
     created_at: Optional[datetime] = None
 
     class Config:
