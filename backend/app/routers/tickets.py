@@ -4,6 +4,7 @@ from sqlalchemy import text
 from typing import List, Optional
 from datetime import datetime
 import os
+import re
 import uuid
 import random
 
@@ -28,6 +29,25 @@ from app.services.oracle_lookup import get_employee_info, get_employee_name, get
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
 settings = get_settings()
+
+
+def _display_filename(name: str) -> str:
+    """Nama file asli tanpa path (klien bisa mengirim 'C:\\..\\a.png' atau '../a.png')."""
+    name = name.replace("\\", "/").split("/")[-1].strip() or "file"
+    if len(name) > 200:  # kolom file_name VARCHAR(255)
+        stem, dot, ext = name.rpartition(".")
+        name = (stem[: 200 - len(ext) - 1] + "." + ext) if dot and len(ext) <= 10 else name[:200]
+    return name
+
+
+def _disk_filename(name: str) -> str:
+    """Nama file aman untuk disk & URL: hanya huruf, angka, . _ - ( ), maks 150 karakter."""
+    base = re.sub(r"[^A-Za-z0-9._()\-]", "_", _display_filename(name))
+    base = re.sub(r"\.{2,}", ".", base).lstrip(".") or "file"
+    if len(base) > 150:
+        stem, dot, ext = base.rpartition(".")
+        base = (stem[: 150 - len(ext) - 1] + "." + ext) if dot else base[:150]
+    return f"{uuid.uuid4().hex[:8]}_{base}"
 
 # Status constants
 STATUS_NEW = "new"
@@ -328,7 +348,8 @@ async def create_ticket(
 
         for file in files[:5]:  # Max 5 files
             if file.filename:
-                ext = file.filename.split(".")[-1].lower()
+                display_name = _display_filename(file.filename)
+                ext = display_name.rsplit(".", 1)[-1].lower() if "." in display_name else ""
                 if ext not in settings.ALLOWED_EXTENSIONS:
                     continue
 
@@ -337,8 +358,7 @@ async def create_ticket(
                     continue
 
                 # Save file
-                safe_name = f"{uuid.uuid4().hex[:8]}_{file.filename}".replace(" ", "_")
-                file_path = os.path.join(upload_dir, safe_name)
+                file_path = os.path.join(upload_dir, _disk_filename(display_name))
 
                 with open(file_path, "wb") as f:
                     f.write(content)
@@ -346,7 +366,7 @@ async def create_ticket(
                 # Create attachment record
                 attachment = TicketAttachment(
                     ticket_id=ticket.id,
-                    file_name=file.filename,
+                    file_name=display_name,
                     file_path=file_path,
                     file_type=ext,
                     file_size=len(content),
@@ -478,27 +498,27 @@ async def upload_resolve_evidence(
     # Validasi semua file dulu, baru simpan (tidak ada file tersimpan sebagian)
     contents = []
     for file in files:
-        ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+        display_name = _display_filename(file.filename)
+        ext = display_name.rsplit(".", 1)[-1].lower() if "." in display_name else ""
         if ext not in settings.ALLOWED_EXTENSIONS:
             raise HTTPException(
                 status_code=400,
-                detail=f"File type not allowed: {file.filename} (allowed: {', '.join(settings.ALLOWED_EXTENSIONS)})"
+                detail=f"File type not allowed: {display_name} (allowed: {', '.join(settings.ALLOWED_EXTENSIONS)})"
             )
         content = await file.read()
         if len(content) > settings.MAX_FILE_SIZE:
             raise HTTPException(
                 status_code=400,
-                detail=f"File too large: {file.filename} (max {settings.MAX_FILE_SIZE // (1024 * 1024)}MB)"
+                detail=f"File too large: {display_name} (max {settings.MAX_FILE_SIZE // (1024 * 1024)}MB)"
             )
-        contents.append((file.filename, ext, content))
+        contents.append((display_name, ext, content))
 
     upload_dir = os.path.join(settings.UPLOAD_DIR, ticket.ticket_id)
     os.makedirs(upload_dir, exist_ok=True)
 
     attachments = []
     for filename, ext, content in contents:
-        safe_name = f"{uuid.uuid4().hex[:8]}_{filename}".replace(" ", "_")
-        file_path = os.path.join(upload_dir, safe_name)
+        file_path = os.path.join(upload_dir, _disk_filename(filename))
         with open(file_path, "wb") as f:
             f.write(content)
 

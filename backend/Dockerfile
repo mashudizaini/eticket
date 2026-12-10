@@ -18,6 +18,8 @@ RUN wget -q https://download.oracle.com/otn_software/linux/instantclient/2114000
 # Set Oracle environment variables
 ENV LD_LIBRARY_PATH=/opt/oracle/instantclient_21_14:$LD_LIBRARY_PATH
 ENV ORACLE_HOME=/opt/oracle/instantclient_21_14
+# Log print() langsung tampil di `docker logs` (tidak tertahan buffer)
+ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
