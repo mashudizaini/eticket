@@ -58,9 +58,17 @@ export default function Layout() {
           />
           {/* User info overlay on the right */}
           <div className="absolute right-0 top-0 h-full flex items-center gap-4 px-6 bg-white/90">
-            <span className="text-sm text-gray-600">
-              {user?.full_name} ({user?.role})
-            </span>
+            {/* Nama & akun dari token SSO (Keycloak), NIK & role dari data E-Ticket */}
+            <div className="text-right leading-tight" title={`Login SSO: ${user?.username || '-'}`}>
+              <div className="text-sm font-medium text-gray-800">
+                {user?.name || user?.username || '-'}
+                {user?.role && <span className="font-normal text-gray-500"> ({user.role})</span>}
+              </div>
+              <div className="text-xs text-gray-500">
+                {user?.email || user?.username}
+                {user?.employeeNumber && ` · ${user.employeeNumber}`}
+              </div>
+            </div>
             <button
               onClick={logout}
               className="flex items-center text-sm text-gray-600 hover:text-gray-900"
