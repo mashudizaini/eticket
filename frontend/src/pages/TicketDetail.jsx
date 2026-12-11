@@ -8,6 +8,7 @@ import {
   CheckCircleIcon,
   CheckIcon,
   ClockIcon,
+  LockClosedIcon,
   PaperClipIcon,
   ChevronDownIcon,
   XMarkIcon,
@@ -119,7 +120,8 @@ function StatusSteps({ status }) {
 const timelineDot = (action = '') => {
   const a = action.toUpperCase()
   if (a.includes('CANCEL')) return 'bg-red-500'
-  if (a.includes('RESOLVE') || a.includes('FINISH') || a.includes('CLOSE')) return 'bg-green-500'
+  if (a.includes('DECLINED')) return 'bg-orange-400'
+  if (a.includes('RESOLVE') || a.includes('ACCEPT') || a.includes('FINISH') || a.includes('CLOSE')) return 'bg-green-500'
   if (a.includes('POSTPONE') || a.includes('PENDING')) return 'bg-orange-400'
   if (a.includes('ASSIGN')) return 'bg-purple-500'
   if (a.includes('EMAIL') || a.includes('EVIDENCE')) return 'bg-gray-400'
@@ -322,21 +324,24 @@ export default function TicketDetail() {
   const canClose = ticket.requester_name === user?.employee_number && ticket.status === 'resolved'
   const requestAttachments = (ticket.attachments || []).filter((a) => a.category !== 'evidence')
   const resolveEvidence = (ticket.attachments || []).filter((a) => a.category === 'evidence')
+  // Kejadian penutupan terakhir: CLOSE (oleh requester) atau AUTO_CLOSE (otomatis)
+  const closeEvent = [...(ticket.history || [])].reverse().find((h) => ['CLOSE', 'AUTO_CLOSE'].includes(h.action))
 
   const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md'
 
   return (
-    <div className="max-w-6xl mx-auto w-full">
+    // Layar lebar: tinggi halaman tetap, isi & timeline di-scroll di dalam kolomnya masing-masing
+    <div className="max-w-6xl mx-auto w-full lg:flex-1 lg:min-h-0 flex flex-col">
       <button
         onClick={() => navigate('/tickets')}
-        className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 mb-2"
+        className="self-start shrink-0 inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 mb-2"
       >
         <ArrowLeftIcon className="h-3.5 w-3.5" />
         List Tickets
       </button>
 
       {/* Header */}
-      <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+      <div className="shrink-0 flex flex-wrap justify-between items-start gap-3 mb-4">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold text-gray-900 break-words">{ticket.title}</h1>
           <div className="flex flex-wrap items-center gap-2 mt-1.5">
@@ -400,9 +405,10 @@ export default function TicketDetail() {
 
       <StatusSteps status={ticket.status} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[minmax(0,1fr)] gap-4 lg:flex-1 lg:min-h-0">
         {/* Konten utama */}
-        <div className="lg:col-span-2 bg-white rounded-lg shadow p-5 space-y-5">
+        <div className="lg:col-span-2 lg:min-h-0 lg:overflow-y-auto">
+        <div className="bg-white rounded-lg shadow p-5 space-y-5">
           {ticket.status === 'new' && (
             <div className="flex items-start gap-3 rounded-md bg-amber-50 px-3 py-2.5 text-sm">
               <ClockIcon className="h-5 w-5 text-amber-500 shrink-0" />
@@ -438,7 +444,13 @@ export default function TicketDetail() {
                   <p className="text-sm font-semibold text-gray-900">
                     Resolved
                     {ticket.resolution_status && (
-                      <span className="ml-2 font-normal text-xs text-gray-500 capitalize">{ticket.resolution_status}</span>
+                      <Badge
+                        className={`ml-2 align-middle ${
+                          ticket.resolution_status === 'declined' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                        }`}
+                      >
+                        {ticket.resolution_status}
+                      </Badge>
                     )}
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">
@@ -456,6 +468,17 @@ export default function TicketDetail() {
                   <div className="bg-white rounded-md">
                     <AttachmentList items={resolveEvidence} />
                   </div>
+                </div>
+              )}
+              {ticket.status === 'closed' && (
+                <div className="flex items-center gap-2 pt-3 border-t border-green-200 text-xs text-gray-600">
+                  <LockClosedIcon className="h-4 w-4 text-gray-400 shrink-0" />
+                  <span>
+                    {closeEvent?.action === 'AUTO_CLOSE'
+                      ? 'Auto-closed 3 days after resolve'
+                      : `Closed by requester${ticket.requester_fullname ? ` (${ticket.requester_fullname})` : ''}`}
+                    {ticket.closed_at && ` · ${formatDate(ticket.closed_at)}`}
+                  </span>
                 </div>
               )}
               {canClose && (
@@ -481,10 +504,11 @@ export default function TicketDetail() {
             </section>
           )}
         </div>
+        </div>
 
         {/* Panel kanan */}
-        <div className="space-y-4">
-          <div className="bg-white rounded-lg shadow px-5 py-3">
+        <div className="flex flex-col gap-4 lg:min-h-0">
+          <div className="shrink-0 bg-white rounded-lg shadow px-5 py-3">
             <dl className="divide-y">
               <Field label="Requester">{ticket.requester_fullname || ticket.requester_name || '-'}</Field>
               <Field label="Team">
@@ -500,13 +524,16 @@ export default function TicketDetail() {
             </dl>
           </div>
 
-          <div className="bg-white rounded-lg shadow p-5">
-            <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Timeline</h2>
+          <div className="bg-white rounded-lg shadow p-5 lg:flex-1 lg:min-h-0 flex flex-col">
+            <h2 className="shrink-0 text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">
+              Timeline <span className="text-gray-400 normal-case">({ticket.history?.length || 0})</span>
+            </h2>
+            <div className="lg:min-h-0 lg:overflow-y-auto -mr-2 pr-2">
             <ol className="relative border-l border-gray-200 ml-1.5 space-y-4">
               {ticket.history?.map((item) => (
                 <li key={item.id} className="pl-4 relative">
                   <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${timelineDot(item.action)}`} />
-                  <p className="text-xs font-semibold text-gray-800 capitalize">{item.action?.toLowerCase()}</p>
+                  <p className="text-xs font-semibold text-gray-800 capitalize">{item.action?.toLowerCase().replace('_', ' ')}</p>
                   {item.description && (
                     <p className="text-sm text-gray-600 mt-0.5 break-words">{item.description}</p>
                   )}
@@ -516,6 +543,7 @@ export default function TicketDetail() {
                 </li>
               ))}
             </ol>
+            </div>
           </div>
         </div>
       </div>
