@@ -33,8 +33,8 @@ def _valid_email(addr: Optional[str]) -> Optional[str]:
     return addr if "@" in addr and " " not in addr and len(addr) <= 254 else None
 
 
-def get_requester_email(pg_db: Session, nik: Optional[str]) -> Optional[str]:
-    """Email requester: Oracle VUSER_TICKET (by NIK), cadangan email login SSO di tabel users."""
+def get_employee_email(pg_db: Session, nik: Optional[str]) -> Optional[str]:
+    """Email karyawan (requester/PIC): Oracle VUSER_TICKET (by NIK), cadangan email login SSO di tabel users."""
     if not nik:
         return None
     try:
@@ -66,11 +66,15 @@ def get_requester_email(pg_db: Session, nik: Optional[str]) -> Optional[str]:
     return _valid_email(user.email) if user else None
 
 
-def send_email(to: str, subject: str, body_text: str, body_html: str) -> None:
+def send_email(to: str, subject: str, body_text: str, body_html: str,
+               from_name: Optional[str] = None, reply_to: Optional[str] = None) -> None:
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_FROM))
+    # Alamat pengirim selalu akun SMTP; nama tampilan boleh "<PIC> via E-Ticket"
+    msg["From"] = formataddr((from_name or settings.SMTP_FROM_NAME, settings.SMTP_FROM))
     msg["To"] = to
+    if reply_to:
+        msg["Reply-To"] = reply_to
     msg["Message-ID"] = make_msgid(domain=settings.SMTP_FROM.split("@")[-1])
     msg.set_content(body_text)
     msg.add_alternative(body_html, subtype="html")
@@ -130,7 +134,7 @@ def build_resolved_email(ticket: Ticket, evidence_count: int):
         f"Your ticket has been resolved by the PIC.\n\n"
         + "\n".join(f"{k:16}: {v}" for k, v in rows)
         + f"\n\nResolution note:\n{resolution}\n\n{note}\n\nView ticket: {url}\n\n"
-        "This is an automated email from E-Ticket CKD OTTO. Please do not reply.\n"
+        "This email was sent automatically by E-Ticket CKD OTTO. Reply to this email to contact the PIC.\n"
     )
 
     e = html.escape
@@ -149,7 +153,7 @@ def build_resolved_email(ticket: Ticket, evidence_count: int):
   <div style="margin:0 0 16px;padding:12px;background:#f0fdf4;border-radius:6px;white-space:pre-wrap">{e(resolution)}</div>
   <p style="margin:0 0 20px">{e(note)}</p>
   <p style="margin:0 0 24px"><a href="{e(url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">View Ticket</a></p>
-  <p style="margin:0;font-size:12px;color:#9ca3af">This is an automated email from E-Ticket CKD OTTO. Please do not reply.</p>
+  <p style="margin:0;font-size:12px;color:#9ca3af">This email was sent automatically by E-Ticket CKD OTTO. Reply to this email to contact the PIC.</p>
 </div></body></html>"""
     return subject, body_text, body_html
 
@@ -163,7 +167,7 @@ def notify_ticket_resolved(ticket_pk: int) -> None:
         ticket = db.query(Ticket).filter(Ticket.id == ticket_pk).first()
         if not ticket:
             return
-        to = get_requester_email(db, ticket.requester_name)
+        to = get_employee_email(db, ticket.requester_name)
         if not to:
             print(f"[EMAIL] Tiket {ticket.ticket_id}: email requester {ticket.requester_name} tidak ditemukan, notifikasi dilewati")
             db.add(TicketHistory(
@@ -180,7 +184,11 @@ def notify_ticket_resolved(ticket_pk: int) -> None:
         ).count()
         subject, body_text, body_html = build_resolved_email(ticket, evidence_count)
         try:
-            send_email(to, subject, body_text, body_html)
+            # Tampil atas nama PIC; balasan requester langsung ke email PIC
+            pic_name = (ticket.pic_fullname or "").strip()
+            pic_email = get_employee_email(db, ticket.pic_name)
+            from_name = f"{pic_name.title()} via E-Ticket" if pic_name else None
+            send_email(to, subject, body_text, body_html, from_name=from_name, reply_to=pic_email)
             print(f"[EMAIL] Tiket {ticket.ticket_id}: notifikasi resolve terkirim ke {to}")
             desc = f"Resolve notification sent to {to}"
         except Exception as e:
@@ -193,3 +201,7 @@ def notify_ticket_resolved(ticket_pk: int) -> None:
         db.rollback()
     finally:
         db.close()
+
+
+# Nama lama tetap tersedia
+get_requester_email = get_employee_email
