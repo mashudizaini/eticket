@@ -106,31 +106,31 @@ def _fmt(dt) -> str:
 def build_resolved_email(ticket: Ticket, evidence_count: int):
     url = f"{settings.APP_URL.rstrip('/')}/tickets/{ticket.id}"
     pic = ticket.pic_fullname or ticket.pic_name or "-"
-    requester = ticket.requester_fullname or ticket.requester_name or "Bapak/Ibu"
-    result = "Diterima (accepted)" if ticket.resolution_status == "accepted" else (
-        "Ditolak (declined)" if ticket.resolution_status == "declined" else (ticket.resolution_status or "-")
+    requester = ticket.requester_fullname or ticket.requester_name or "Sir/Madam"
+    result = "Accepted" if ticket.resolution_status == "accepted" else (
+        "Declined" if ticket.resolution_status == "declined" else (ticket.resolution_status or "-")
     )
-    subject = f"[E-Ticket] Tiket {ticket.ticket_id} telah diselesaikan - {ticket.title}"
+    subject = f"[E-Ticket] Ticket {ticket.ticket_id} has been resolved - {ticket.title}"
 
     rows = [
         ("Ticket ID", ticket.ticket_id),
-        ("Judul", ticket.title or "-"),
+        ("Title", ticket.title or "-"),
         ("Team", ticket.team_desc or ticket.department or "-"),
         ("PIC", pic),
-        ("Hasil", result),
-        ("Tanggal resolve", _fmt(ticket.resolved_at)),
-        ("Evidence", f"{evidence_count} file" if evidence_count else "-"),
+        ("Result", result),
+        ("Resolved at", _fmt(ticket.resolved_at)),
+        ("Evidence", f"{evidence_count} file(s)" if evidence_count else "-"),
     ]
     resolution = ticket.resolution or "-"
-    note = ("Silakan cek hasilnya. Jika sudah sesuai, klik Close pada tiket. "
-            "Tiket akan tertutup otomatis 3 hari setelah resolve.")
+    note = ("Please review the result. If everything is fine, click Close on the ticket. "
+            "The ticket will be closed automatically 3 days after it was resolved.")
 
     body_text = (
-        f"Yth. {requester},\n\n"
-        f"Tiket Anda telah diselesaikan oleh PIC.\n\n"
+        f"Dear {requester},\n\n"
+        f"Your ticket has been resolved by the PIC.\n\n"
         + "\n".join(f"{k:16}: {v}" for k, v in rows)
-        + f"\n\nCatatan penyelesaian:\n{resolution}\n\n{note}\n\nLihat tiket: {url}\n\n"
-        "Email ini dikirim otomatis oleh E-Ticket CKD OTTO. Mohon tidak membalas email ini.\n"
+        + f"\n\nResolution note:\n{resolution}\n\n{note}\n\nView ticket: {url}\n\n"
+        "This is an automated email from E-Ticket CKD OTTO. Please do not reply.\n"
     )
 
     e = html.escape
@@ -142,14 +142,14 @@ def build_resolved_email(ticket: Ticket, evidence_count: int):
     body_html = f"""<!DOCTYPE html>
 <html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111827;margin:0;padding:24px;background:#f9fafb">
 <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:24px">
-  <p style="margin:0 0 16px">Yth. {e(requester)},</p>
-  <p style="margin:0 0 16px">Tiket Anda telah <b>diselesaikan</b> oleh PIC.</p>
+  <p style="margin:0 0 16px">Dear {e(requester)},</p>
+  <p style="margin:0 0 16px">Your ticket has been <b>resolved</b> by the PIC.</p>
   <table style="border-collapse:collapse;margin:0 0 16px">{table_rows}</table>
-  <p style="margin:0 0 4px;color:#6b7280">Catatan penyelesaian:</p>
+  <p style="margin:0 0 4px;color:#6b7280">Resolution note:</p>
   <div style="margin:0 0 16px;padding:12px;background:#f0fdf4;border-radius:6px;white-space:pre-wrap">{e(resolution)}</div>
   <p style="margin:0 0 20px">{e(note)}</p>
-  <p style="margin:0 0 24px"><a href="{e(url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Lihat Tiket</a></p>
-  <p style="margin:0;font-size:12px;color:#9ca3af">Email ini dikirim otomatis oleh E-Ticket CKD OTTO. Mohon tidak membalas email ini.</p>
+  <p style="margin:0 0 24px"><a href="{e(url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">View Ticket</a></p>
+  <p style="margin:0;font-size:12px;color:#9ca3af">This is an automated email from E-Ticket CKD OTTO. Please do not reply.</p>
 </div></body></html>"""
     return subject, body_text, body_html
 
@@ -168,7 +168,7 @@ def notify_ticket_resolved(ticket_pk: int) -> None:
             print(f"[EMAIL] Tiket {ticket.ticket_id}: email requester {ticket.requester_name} tidak ditemukan, notifikasi dilewati")
             db.add(TicketHistory(
                 ticket_id=ticket.id, action="EMAIL",
-                description="Notifikasi resolve tidak terkirim: email requester tidak ditemukan",
+                description="Resolve notification not sent: requester email not found",
                 actor_name="system",
             ))
             db.commit()
@@ -182,10 +182,10 @@ def notify_ticket_resolved(ticket_pk: int) -> None:
         try:
             send_email(to, subject, body_text, body_html)
             print(f"[EMAIL] Tiket {ticket.ticket_id}: notifikasi resolve terkirim ke {to}")
-            desc = f"Notifikasi resolve dikirim ke {to}"
+            desc = f"Resolve notification sent to {to}"
         except Exception as e:
             print(f"[EMAIL] Tiket {ticket.ticket_id}: GAGAL kirim ke {to}: {e}")
-            desc = f"Notifikasi resolve GAGAL dikirim ke {to}"
+            desc = f"Resolve notification FAILED to send to {to}"
         db.add(TicketHistory(ticket_id=ticket.id, action="EMAIL", description=desc, actor_name="system"))
         db.commit()
     except Exception as e:

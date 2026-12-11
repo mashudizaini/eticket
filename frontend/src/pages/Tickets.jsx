@@ -51,7 +51,7 @@ const LAYOUT_KEY = 'eticket_tickets_report_v1'
 const DEFAULT_SORT = { key: 'created_at', dir: 'desc' }
 
 const formatDate = (date) =>
-  new Date(date).toLocaleDateString('id-ID', {
+  new Date(date).toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -491,7 +491,7 @@ export default function Tickets() {
             type="text"
             value={filters.search}
             onChange={(e) => handleFilterChange('search', e.target.value)}
-            placeholder="Cari ID, judul, requester, team, PIC..."
+            placeholder="Search ID, title, requester, team, PIC..."
             className="border rounded-md pl-8 pr-7 py-1.5 text-sm w-full"
           />
           {filters.search && (
@@ -499,7 +499,7 @@ export default function Tickets() {
               type="button"
               onClick={() => handleFilterChange('search', '')}
               className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              title="Hapus pencarian"
+              title="Clear search"
             >
               <XMarkIcon className="h-4 w-4" />
             </button>
@@ -550,15 +550,15 @@ export default function Tickets() {
               type="button"
               onClick={() => setShowColumnMenu((v) => !v)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded-md hover:bg-gray-50"
-              title="Tampilkan / sembunyikan dan urutkan kolom"
+              title="Show / hide and reorder columns"
             >
               <ViewColumnsIcon className="h-4 w-4" />
-              Kolom
+              Columns
             </button>
             {showColumnMenu && (
               <div className="absolute right-0 mt-2 w-72 bg-white border rounded-lg shadow-lg z-30 p-3">
                 <p className="text-xs text-gray-500 mb-2">
-                  Centang untuk tampil, panah untuk ubah urutan.
+                  Check to show, use the arrows to reorder.
                 </p>
                 <ul className="space-y-1 max-h-80 overflow-y-auto">
                   {layout.order.map((key, idx) => {
@@ -575,7 +575,7 @@ export default function Tickets() {
                           onClick={() => moveColumn(key, -1)}
                           disabled={idx === 0}
                           className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-30"
-                          title="Geser ke kiri"
+                          title="Move left"
                         >
                           <ChevronUpIcon className="h-4 w-4" />
                         </button>
@@ -584,7 +584,7 @@ export default function Tickets() {
                           onClick={() => moveColumn(key, 1)}
                           disabled={idx === layout.order.length - 1}
                           className="p-1 text-gray-500 hover:text-gray-800 disabled:opacity-30"
-                          title="Geser ke kanan"
+                          title="Move right"
                         >
                           <ChevronDownIcon className="h-4 w-4" />
                         </button>
@@ -598,7 +598,7 @@ export default function Tickets() {
                   className="mt-3 w-full flex items-center justify-center gap-2 py-1.5 text-sm border rounded-lg hover:bg-gray-50"
                 >
                   <ArrowPathIcon className="h-4 w-4" />
-                  Reset tampilan
+                  Reset view
                 </button>
               </div>
             )}
@@ -617,12 +617,12 @@ export default function Tickets() {
 
       {sortLabel && (
         <div className="mb-2 flex items-center gap-2 text-sm text-gray-600 shrink-0">
-          <span>Urut: <b>{sortLabel}</b></span>
+          <span>Sorted by: <b>{sortLabel}</b></span>
           <button
             type="button"
             onClick={() => setSort(null)}
             className="text-gray-400 hover:text-gray-700"
-            title="Kembali ke urutan default (tiket terbaru)"
+            title="Back to default order (newest first)"
           >
             <XMarkIcon className="h-4 w-4" />
           </button>
@@ -661,7 +661,7 @@ export default function Tickets() {
                       key={c.key}
                       onClick={() => toggleSort(c.key)}
                       className="group sticky top-0 z-10 bg-gray-50 border-b px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100"
-                      title="Klik untuk urutkan (naik / turun)"
+                      title="Click to sort (ascending / descending)"
                     >
                       <span className="flex items-center gap-1 pr-2">
                         <span className="truncate">{c.label}</span>
@@ -675,7 +675,7 @@ export default function Tickets() {
                         onClick={(e) => e.stopPropagation()}
                         onDoubleClick={(e) => resetWidth(e, c.key)}
                         className="absolute top-0 right-0 h-full w-2 cursor-col-resize border-r-2 border-transparent hover:border-blue-400"
-                        title="Geser untuk ubah lebar, double-click untuk lebar awal"
+                        title="Drag to resize, double-click to reset width"
                       />
                     </th>
                   )
@@ -705,7 +705,7 @@ export default function Tickets() {
         <div className="flex flex-wrap items-center justify-between gap-3 mt-3 px-1 shrink-0">
           <div className="flex items-center gap-3 text-sm text-gray-500">
             <span>
-              Menampilkan {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedTickets.length)} dari {sortedTickets.length} tiket
+              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedTickets.length)} of {sortedTickets.length} tickets
             </span>
             <select
               value={pageSize}
@@ -714,10 +714,10 @@ export default function Tickets() {
                 setCurrentPage(1)
               }}
               className="border rounded px-2 py-1 text-sm"
-              title="Baris per halaman"
+              title="Rows per page"
             >
               {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>{n} / halaman</option>
+                <option key={n} value={n}>{n} / page</option>
               ))}
             </select>
           </div>

@@ -17,7 +17,7 @@ const CHART_TYPES = [
   { key: 'hbar', label: 'Bar ↔' },
   { key: 'pie', label: 'Pie' },
   { key: 'donut', label: 'Donut' },
-  { key: 'table', label: 'Tabel' },
+  { key: 'table', label: 'Table' },
 ]
 
 const CHART_PREF_KEY = 'eticket_dashboard_charts_v1'
@@ -37,7 +37,7 @@ function ChartTooltip({ active, payload, total }) {
   return (
     <div className="bg-white border rounded-md shadow-sm px-2.5 py-1.5 text-xs">
       <div className="font-medium text-gray-800">{name}</div>
-      <div className="text-gray-600">{value} tiket · {pct}%</div>
+      <div className="text-gray-600">{value} tickets · {pct}%</div>
     </div>
   )
 }
@@ -51,7 +51,7 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
     const sorted = [...data].sort((a, b) => b.value - a.value)
     const top = sorted.slice(0, MAX_SLICES)
     const rest = sorted.slice(MAX_SLICES).reduce((s, d) => s + d.value, 0)
-    return [...top, { name: 'Lainnya', value: rest, other: true }]
+    return [...top, { name: 'Others', value: rest, other: true }]
   })()
   // Tanpa colorOf: bar satu warna; pie/donut diberi warna urut alfabet dari irisan yang tampil (maks 8)
   const pieNames = sliceData.filter((d) => !d.other).map((d) => d.name).sort()
@@ -63,7 +63,7 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
 
   const renderChart = () => {
     if (data.length === 0) {
-      return <p className="text-gray-400 text-sm text-center py-16">Belum ada data</p>
+      return <p className="text-gray-400 text-sm text-center py-16">No data available</p>
     }
     if (type === 'table') {
       return (
@@ -71,8 +71,8 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-white">
               <tr className="text-xs text-gray-500 border-b">
-                <th className="text-left font-medium py-1.5">Nama</th>
-                <th className="text-right font-medium py-1.5">Tiket</th>
+                <th className="text-left font-medium py-1.5">Name</th>
+                <th className="text-right font-medium py-1.5">Tickets</th>
                 <th className="text-right font-medium py-1.5">%</th>
               </tr>
             </thead>
@@ -133,10 +133,13 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
       )
     }
     const horizontal = type === 'hbar'
-    const height = horizontal ? Math.max(256, data.length * 28 + 30) : 256
+    // Bar vertikal: label miring; jika kategori banyak, grafik melebar dan bisa di-scroll ke samping
+    const manyLabels = !horizontal && data.length > 6
+    const height = horizontal ? Math.max(256, data.length * 28 + 30) : manyLabels ? 300 : 256
+    const minWidth = horizontal ? undefined : Math.max(data.length * 34, 0)
     return (
-      <div className={horizontal ? 'max-h-64 overflow-y-auto' : ''}>
-        <div style={{ height }}>
+      <div className={horizontal ? 'max-h-64 overflow-y-auto' : 'overflow-x-auto'}>
+        <div style={{ height, minWidth }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={data}
@@ -152,7 +155,17 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
                 </>
               ) : (
                 <>
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#374151' }} axisLine={{ stroke: '#d1d5db' }} tickLine={false} interval={0} />
+                  <XAxis
+                    dataKey="name"
+                    interval={0}
+                    tickLine={false}
+                    axisLine={{ stroke: '#d1d5db' }}
+                    height={manyLabels ? 80 : 30}
+                    tick={{ fontSize: 10, fill: '#374151' }}
+                    angle={manyLabels ? -40 : 0}
+                    textAnchor={manyLabels ? 'end' : 'middle'}
+                    tickFormatter={(v) => (manyLabels && v.length > 14 ? `${v.slice(0, 13)}…` : v)}
+                  />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} width={32} />
                 </>
               )}
@@ -182,7 +195,7 @@ function ChartCard({ title, data, type, onTypeChange, colorOf, onSelect }) {
         <h3 className="text-sm font-semibold text-gray-800">
           {title} <span className="font-normal text-gray-400">· {total}</span>
         </h3>
-        <div className="flex rounded-md border overflow-hidden text-xs" role="group" aria-label="Model grafik">
+        <div className="flex rounded-md border overflow-hidden text-xs" role="group" aria-label="Chart type">
           {CHART_TYPES.map((t) => (
             <button
               key={t.key}
@@ -247,7 +260,7 @@ export default function Dashboard() {
   ]
 
   const monthCards = [
-    { name: 'Baru', value: stats?.new_this_month || 0 },
+    { name: 'New', value: stats?.new_this_month || 0 },
     { name: 'Resolved', value: stats?.resolved_this_month || 0 },
     { name: 'Closed', value: stats?.closed_this_month || 0 },
   ]
@@ -300,7 +313,7 @@ export default function Dashboard() {
 
       {/* Bulan ini */}
       <div className="bg-white rounded-lg shadow px-4 py-2 mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-        <span className="text-xs font-medium text-gray-500 uppercase">Bulan ini</span>
+        <span className="text-xs font-medium text-gray-500 uppercase">This month</span>
         {monthCards.map((m) => (
           <span key={m.name} className="text-gray-600">
             {m.name}: <b className="text-gray-900 tabular-nums">{m.value}</b>
@@ -311,14 +324,14 @@ export default function Dashboard() {
       {/* Grafik */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <ChartCard
-          title="Tiket per Priority"
+          title="Tickets by Priority"
           data={priorityData}
           type={chartPrefs.priority || 'donut'}
           onTypeChange={(t) => setChartType('priority', t)}
           colorOf={priorityColor}
         />
         <ChartCard
-          title="Tiket per Team"
+          title="Tickets by Team"
           data={teamData}
           type={teamType}
           onTypeChange={(t) => setChartType('team', t)}

@@ -56,7 +56,7 @@ export default function Layout() {
           {/* User info di kanan */}
           <div className="flex items-center gap-4">
             {/* Nama & akun dari token SSO (Keycloak), NIK & role dari data E-Ticket */}
-            <div className="text-right leading-tight" title={`Login SSO: ${user?.username || '-'}`}>
+            <div className="text-right leading-tight" title={`SSO login: ${user?.username || '-'}`}>
               <div className="text-sm font-medium text-gray-800">
                 {user?.name || user?.username || '-'}
                 {user?.role && <span className="font-normal text-gray-500"> ({user.role})</span>}

@@ -134,9 +134,9 @@ export default function TicketDetail() {
     for (const file of picked) {
       const ext = file.name.split('.').pop().toLowerCase()
       if (!EVIDENCE_EXTENSIONS.includes(ext)) {
-        toast.error(`${file.name}: tipe file tidak diizinkan`)
+        toast.error(`${file.name}: file type not allowed`)
       } else if (file.size > EVIDENCE_MAX_SIZE) {
-        toast.error(`${file.name}: maksimal 2MB`)
+        toast.error(`${file.name}: maximum size is 2MB`)
       } else {
         valid.push(file)
       }
@@ -144,7 +144,7 @@ export default function TicketDetail() {
     setEvidenceFiles((prev) => {
       const next = [...prev, ...valid]
       if (next.length > EVIDENCE_MAX_FILES) {
-        toast.error(`Maksimal ${EVIDENCE_MAX_FILES} file evidence`)
+        toast.error(`Maximum ${EVIDENCE_MAX_FILES} evidence files`)
       }
       return next.slice(0, EVIDENCE_MAX_FILES)
     })
@@ -212,7 +212,7 @@ export default function TicketDetail() {
   }
 
   const formatDate = (date) => {
-    return new Date(date).toLocaleDateString('id-ID', {
+    return new Date(date).toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -506,7 +506,7 @@ export default function TicketDetail() {
             </div>
             <div className="mt-4">
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Evidence <span className="font-normal text-gray-400">(opsional)</span>
+                Evidence <span className="font-normal text-gray-400">(optional)</span>
               </label>
               <label
                 className={`flex items-center justify-center gap-2 w-full px-4 py-3 border-2 border-dashed rounded-lg text-sm ${
@@ -516,7 +516,7 @@ export default function TicketDetail() {
                 }`}
               >
                 <PaperClipIcon className="h-5 w-5" />
-                Pilih file
+                Choose files
                 <input
                   type="file"
                   multiple
@@ -527,7 +527,7 @@ export default function TicketDetail() {
                 />
               </label>
               <p className="text-xs text-gray-400 mt-1">
-                Maks {EVIDENCE_MAX_FILES} file, 2MB per file ({EVIDENCE_EXTENSIONS.join(', ')})
+                Max {EVIDENCE_MAX_FILES} files, 2MB per file ({EVIDENCE_EXTENSIONS.join(', ')})
               </p>
               {evidenceFiles.length > 0 && (
                 <ul className="mt-2 space-y-1">
@@ -540,7 +540,7 @@ export default function TicketDetail() {
                         type="button"
                         onClick={() => setEvidenceFiles((prev) => prev.filter((_, idx) => idx !== i))}
                         className="text-gray-400 hover:text-red-600"
-                        title="Hapus"
+                        title="Remove"
                       >
                         <XMarkIcon className="h-4 w-4" />
                       </button>
@@ -649,17 +649,17 @@ export default function TicketDetail() {
           <div className="bg-white rounded-lg p-6 w-full max-w-md">
             <h3 className="text-lg font-semibold mb-4">Close Ticket</h3>
             <p className="text-gray-600 mb-4">
-              Ticket ini telah diselesaikan oleh tim IT/PLANT. Apakah Anda konfirmasi untuk menutup ticket ini?
+              This ticket has been resolved by the IT/PLANT team. Do you confirm closing this ticket?
             </p>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Catatan (opsional)
+                Note (optional)
               </label>
               <textarea
                 value={closeNote}
                 onChange={(e) => setCloseNote(e.target.value)}
                 rows={3}
-                placeholder="Tambahkan catatan penutupan..."
+                placeholder="Add a closing note..."
                 className="w-full px-4 py-2 border rounded-lg"
               />
             </div>
@@ -668,13 +668,13 @@ export default function TicketDetail() {
                 onClick={() => setShowCloseModal(false)}
                 className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
               >
-                Batal
+                Cancel
               </button>
               <button
                 onClick={handleClose}
                 className="flex-1 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700"
               >
-                Konfirmasi Tutup
+                Confirm Close
               </button>
             </div>
           </div>
