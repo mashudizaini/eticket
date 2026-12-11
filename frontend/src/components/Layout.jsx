@@ -20,7 +20,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex">
       {/* Sidebar */}
-      <div className="w-64 bg-gray-900 text-white">
+      <div className="w-64 shrink-0 bg-gray-900 text-white">
         <div className="p-4 flex items-center gap-3">
           <img src="/logo-sidebar.png" alt="CKD Otto" className="h-10 w-auto" />
           <h1 className="text-xl font-bold">E-Ticket</h1>
@@ -47,7 +47,8 @@ export default function Layout() {
       </div>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col">
+      {/* min-w-0: konten lebar (tabel) di-scroll di dalam, tidak mendorong sidebar */}
+      <div className="flex-1 min-w-0 flex flex-col">
         {/* Top bar */}
         <header className="bg-white shadow h-16 relative">
           {/* Full-width logo background */}
