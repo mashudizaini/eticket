@@ -5,6 +5,9 @@ import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 import {
   ArrowLeftIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClockIcon,
   PaperClipIcon,
   ChevronDownIcon,
   XMarkIcon,
@@ -53,6 +56,61 @@ function Field({ label, children }) {
     <div className="flex justify-between gap-3 py-2 text-sm">
       <dt className="text-gray-500 shrink-0">{label}</dt>
       <dd className="text-gray-900 text-right min-w-0 break-words">{children}</dd>
+    </div>
+  )
+}
+
+// Alur status tiket untuk penanda progres
+const STEPS = [
+  { key: 'new', label: 'New' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'resolved', label: 'Resolved' },
+  { key: 'closed', label: 'Closed' },
+]
+const stepIndex = (status) =>
+  ({ new: 0, assigned: 1, in_progress: 1, pending: 1, resolved: 2, closed: 3 }[status] ?? 0)
+
+function StatusSteps({ status }) {
+  if (status === 'cancelled') {
+    return (
+      <div className="bg-white rounded-lg shadow px-5 py-3 mb-4 text-sm text-red-600 font-medium">
+        This ticket has been cancelled
+      </div>
+    )
+  }
+  const current = stepIndex(status)
+  return (
+    <div className="bg-white rounded-lg shadow px-5 py-3 mb-4">
+      <ol className="flex items-center">
+        {STEPS.map((step, i) => {
+          const done = i < current || (i === current && status === 'closed')
+          const active = i === current && status !== 'closed'
+          const label = active && status === 'pending' ? 'Pending' : step.label
+          return (
+            <li key={step.key} className={`flex items-center ${i < STEPS.length - 1 ? 'flex-1' : ''}`}>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-semibold ${
+                    done
+                      ? 'bg-green-500 text-white'
+                      : active
+                        ? 'bg-blue-600 text-white ring-4 ring-blue-100'
+                        : 'bg-gray-100 text-gray-400'
+                  }`}
+                >
+                  {done ? <CheckIcon className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <span className={`text-xs ${active ? 'font-semibold text-gray-900' : done ? 'text-gray-700' : 'text-gray-400'}`}>
+                  {label}
+                </span>
+              </div>
+              {i < STEPS.length - 1 && (
+                <span className={`flex-1 h-px mx-3 ${i < current ? 'bg-green-400' : 'bg-gray-200'}`} />
+              )}
+            </li>
+          )
+        })}
+      </ol>
     </div>
   )
 }
@@ -340,9 +398,23 @@ export default function TicketDetail() {
         </div>
       </div>
 
+      <StatusSteps status={ticket.status} />
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
         {/* Konten utama */}
         <div className="lg:col-span-2 bg-white rounded-lg shadow p-5 space-y-5">
+          {ticket.status === 'new' && (
+            <div className="flex items-start gap-3 rounded-md bg-amber-50 px-3 py-2.5 text-sm">
+              <ClockIcon className="h-5 w-5 text-amber-500 shrink-0" />
+              <div>
+                <p className="font-medium text-gray-900">Waiting for PIC assignment</p>
+                <p className="text-gray-600 text-xs mt-0.5">
+                  The IT/PLANT team will assign a PIC to handle this ticket.
+                </p>
+              </div>
+            </div>
+          )}
+
           <section>
             <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Description</h2>
             <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.description || '-'}</p>
@@ -357,21 +429,48 @@ export default function TicketDetail() {
             </section>
           )}
 
-          {ticket.resolution && (
-            <section className="border-l-2 border-green-500 pl-3">
-              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
-                Resolution{ticket.resolution_status && <span className="normal-case"> · {ticket.resolution_status}</span>}
-              </h2>
-              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.resolution}</p>
-            </section>
-          )}
-
-          {resolveEvidence.length > 0 && (
-            <section>
-              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
-                Resolve Evidence <span className="text-gray-400 normal-case">({resolveEvidence.length})</span>
-              </h2>
-              <AttachmentList items={resolveEvidence} />
+          {(ticket.resolution || resolveEvidence.length > 0 || ['resolved', 'closed'].includes(ticket.status)) &&
+            ticket.status !== 'cancelled' && (
+            <section className="rounded-md border border-green-200 bg-green-50/50 p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <CheckCircleIcon className="h-5 w-5 text-green-600 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-gray-900">
+                    Resolved
+                    {ticket.resolution_status && (
+                      <span className="ml-2 font-normal text-xs text-gray-500 capitalize">{ticket.resolution_status}</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {ticket.pic_fullname || ticket.pic_name || '-'}
+                    {ticket.resolved_at && ` · ${formatDate(ticket.resolved_at)}`}
+                  </p>
+                </div>
+              </div>
+              {ticket.resolution && (
+                <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.resolution}</p>
+              )}
+              {resolveEvidence.length > 0 && (
+                <div>
+                  <p className="text-xs font-medium text-gray-500 mb-1.5">Evidence ({resolveEvidence.length})</p>
+                  <div className="bg-white rounded-md">
+                    <AttachmentList items={resolveEvidence} />
+                  </div>
+                </div>
+              )}
+              {canClose && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-green-200">
+                  <p className="text-xs text-gray-600">
+                    Please review the result. The ticket closes automatically 3 days after it was resolved.
+                  </p>
+                  <button
+                    onClick={() => setShowCloseModal(true)}
+                    className="px-3 py-1.5 text-sm rounded-md bg-teal-600 text-white hover:bg-teal-700"
+                  >
+                    Close Ticket
+                  </button>
+                </div>
+              )}
             </section>
           )}
 
@@ -389,7 +488,7 @@ export default function TicketDetail() {
             <dl className="divide-y">
               <Field label="Requester">{ticket.requester_fullname || ticket.requester_name || '-'}</Field>
               <Field label="Team">
-                {ticket.team_desc ? `${ticket.team_id} - ${ticket.team_desc}` : (ticket.department || '-')}
+                {ticket.team_desc || ticket.department || '-'}
               </Field>
               <Field label="Category">{ticket.category || '-'}</Field>
               <Field label="PIC">{ticket.pic_fullname || ticket.pic_name || '-'}</Field>
