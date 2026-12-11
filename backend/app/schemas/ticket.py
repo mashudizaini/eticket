@@ -124,6 +124,11 @@ class TeamResponse(BaseModel):
     team_desc: str
 
 
+class MyTeamResponse(TeamResponse):
+    # oracle = dari assignment Oracle (terkunci di form), last_ticket / profile = tebakan awal (bisa diubah)
+    source: str = ""
+
+
 class DashboardStats(BaseModel):
     total_tickets: int
     open_tickets: int

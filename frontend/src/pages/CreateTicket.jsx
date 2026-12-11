@@ -18,6 +18,7 @@ export default function CreateTicket() {
   const [loading, setLoading] = useState(false)
   const [teams, setTeams] = useState([])
   const [myTeamId, setMyTeamId] = useState(null) // null = belum selesai fetch
+  const [teamSource, setTeamSource] = useState('') // oracle | last_ticket | profile
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -31,12 +32,13 @@ export default function CreateTicket() {
     // Fetch paralel: teams list & my team dari Oracle
     Promise.all([
       ticketsAPI.getTeams().catch(() => ({ data: [] })),
-      ticketsAPI.getMyTeam().catch(() => ({ data: { team_id: '', team_desc: '' } })),
+      ticketsAPI.getMyTeam().catch(() => ({ data: { team_id: '', team_desc: '', source: '' } })),
     ]).then(([teamsRes, myTeamRes]) => {
       const teamList = teamsRes.data || []
       const tid = myTeamRes.data?.team_id || ''
       setTeams(teamList)
       setMyTeamId(tid)
+      setTeamSource(myTeamRes.data?.source || '')
       // Set department hanya setelah kedua data tersedia
       if (tid) {
         setForm((prev) => ({ ...prev, department: tid }))
@@ -127,7 +129,7 @@ export default function CreateTicket() {
               onChange={handleChange}
               className={inputClass}
               required
-              disabled={myTeamId !== null && !!myTeamId}
+              disabled={!!myTeamId && teamSource === 'oracle'}
             >
               <option value="">Select team</option>
               {teams.map((team) => (
@@ -136,6 +138,11 @@ export default function CreateTicket() {
                 </option>
               ))}
             </select>
+            {teamSource && teamSource !== 'oracle' && form.department === myTeamId && (
+              <p className="text-xs text-gray-400 mt-1">
+                {teamSource === 'last_ticket' ? 'Filled from your last ticket' : 'Filled from your employee profile'} – you can change it
+              </p>
+            )}
           </div>
 
           <div>

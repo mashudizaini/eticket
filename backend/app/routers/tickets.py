@@ -13,7 +13,9 @@ from app.config import get_settings
 from app.dependencies import get_current_user, CurrentUser
 from app.services.notify import email_enabled, notify_ticket_resolved
 from app.models.ticket import Ticket, TicketAttachment, TicketHistory
+from app.models.user_local import UserLocal
 from app.schemas.ticket import (
+    MyTeamResponse,
     TicketCreate,
     TicketResponse,
     TicketListResponse,
@@ -167,19 +169,63 @@ def get_teams(
         return []
 
 
-@router.get("/my-team", response_model=TeamResponse)
+@router.get("/my-team", response_model=MyTeamResponse)
 def get_my_team(
+    db: Session = Depends(get_db),
     oracle_db: Session = Depends(get_oracle_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Get the Oracle team_id for the currently logged-in user (from PER_ALL_ASSIGNMENTS_F)"""
+    """Team default untuk form tiket baru.
+
+    1. Oracle assignment (PER_ALL_ASSIGNMENTS_F.ass_attribute30)
+    2. Profil: TEAM/DEPT di VUSER_TICKET atau team/department user E-Ticket yang
+       namanya sama persis dengan salah satu team
+    3. Team pada tiket terakhir yang dibuat user ini
+    """
+    nik = (current_user.employee_number or "").strip()
     try:
-        team_id = get_employee_team_id(oracle_db, current_user.employee_number)
-        team_desc = get_team_description(oracle_db, team_id) if team_id else None
-        return {"team_id": team_id or "", "team_desc": team_desc or ""}
+        team_id = get_employee_team_id(oracle_db, nik)
+        if team_id:
+            return {"team_id": team_id, "team_desc": get_team_description(oracle_db, team_id) or "", "source": "oracle"}
     except Exception as e:
         print(f"Error fetching my-team from Oracle: {e}")
-        return {"team_id": "", "team_desc": ""}
+
+    if nik:
+        # 2. Profil karyawan: TEAM/DEPT di VUSER_TICKET, lalu team/department user E-Ticket
+        names = []
+        try:
+            row = oracle_db.execute(
+                text("SELECT UPPER(TRIM(TEAM)), UPPER(TRIM(DEPT)) FROM VUSER_TICKET WHERE TRIM(EMPLOYEE_NUMBER) = :n AND ROWNUM = 1"),
+                {"n": nik},
+            ).fetchone()
+            if row:
+                names += [x for x in row if x]
+        except Exception as e:
+            print(f"Error fetching my-team profile fallback: {e}")
+        local = db.query(UserLocal).filter(UserLocal.employee_number == nik).order_by(UserLocal.updated_at.desc()).first()
+        if local:
+            names += [x.strip().upper() for x in (local.team, local.department) if x and x.strip()]
+        if names:
+            try:
+                by_desc = {t["team_desc"].upper(): t for t in get_team_list(oracle_db) if t["team_id"] not in ("00", "98", "99")}
+                for name in names:
+                    if name in by_desc:
+                        t = by_desc[name]
+                        return {"team_id": t["team_id"], "team_desc": t["team_desc"], "source": "profile"}
+            except Exception as e:
+                print(f"Error fetching team list for my-team: {e}")
+
+        # 3. Team pada tiket terakhir yang dibuat user ini
+        last = (
+            db.query(Ticket)
+            .filter(Ticket.requester_name == nik, Ticket.department.isnot(None), Ticket.department != "")
+            .order_by(Ticket.created_at.desc())
+            .first()
+        )
+        if last:
+            return {"team_id": last.department, "team_desc": last.team_desc or "", "source": "last_ticket"}
+
+    return {"team_id": "", "team_desc": "", "source": ""}
 
 
 @router.get("/", response_model=List[TicketListResponse])
