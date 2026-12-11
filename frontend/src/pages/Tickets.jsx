@@ -1053,6 +1053,11 @@ export default function Tickets() {
                     { value: 'all', label: `All tickets · ${allRows.length}` },
                   ]}
                 />
+                <p className="text-xs text-gray-400 mt-1.5">
+                  {filters.status || filters.priority || filters.pic || filters.search.trim()
+                    ? 'Current view follows the filters and search on the list.'
+                    : 'No filter or search is active on the list, so current view includes all tickets.'}
+                </p>
               </div>
 
               <div>
