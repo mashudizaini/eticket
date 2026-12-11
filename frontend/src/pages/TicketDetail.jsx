@@ -8,7 +8,12 @@ import {
   CheckCircleIcon,
   CheckIcon,
   ClockIcon,
+  EnvelopeIcon,
   LockClosedIcon,
+  PauseIcon,
+  PencilSquareIcon,
+  PlusIcon,
+  UserIcon,
   PaperClipIcon,
   ChevronDownIcon,
   XMarkIcon,
@@ -116,34 +121,26 @@ function StatusSteps({ status }) {
   )
 }
 
-// Warna titik timeline berdasarkan jenis aksi
-const timelineDot = (action = '') => {
-  const a = action.toUpperCase()
-  if (a.includes('CANCEL')) return 'bg-red-500'
-  if (a.includes('DECLINED')) return 'bg-orange-400'
-  if (a.includes('RESOLVE') || a.includes('ACCEPT') || a.includes('FINISH') || a.includes('CLOSE')) return 'bg-green-500'
-  if (a.includes('POSTPONE') || a.includes('PENDING')) return 'bg-orange-400'
-  if (a.includes('ASSIGN')) return 'bg-purple-500'
-  if (a.includes('EMAIL') || a.includes('EVIDENCE')) return 'bg-gray-400'
-  return 'bg-blue-500'
+// Label, ikon & warna per jenis aktivitas
+const ACTIVITY = {
+  CREATE: { label: 'Ticket created', icon: PlusIcon, tone: 'bg-blue-50 text-blue-600' },
+  ASSIGN: { label: 'PIC assigned', icon: UserIcon, tone: 'bg-purple-50 text-purple-600' },
+  UPDATE: { label: 'Updated', icon: PencilSquareIcon, tone: 'bg-gray-100 text-gray-600' },
+  EVIDENCE: { label: 'Evidence uploaded', icon: PaperClipIcon, tone: 'bg-gray-100 text-gray-600' },
+  ACCEPTED: { label: 'Resolved', icon: CheckIcon, tone: 'bg-green-50 text-green-600' },
+  DECLINED: { label: 'Resolved (declined)', icon: CheckIcon, tone: 'bg-orange-50 text-orange-600' },
+  POSTPONE: { label: 'Postponed', icon: PauseIcon, tone: 'bg-orange-50 text-orange-600' },
+  CANCEL: { label: 'Cancelled', icon: XMarkIcon, tone: 'bg-red-50 text-red-600' },
+  CLOSE: { label: 'Closed', icon: LockClosedIcon, tone: 'bg-teal-50 text-teal-600' },
+  AUTO_CLOSE: { label: 'Auto-closed', icon: LockClosedIcon, tone: 'bg-teal-50 text-teal-600' },
+  EMAIL: { label: 'Email notification', icon: EnvelopeIcon, tone: 'bg-gray-100 text-gray-600' },
 }
-
-const statusColors = {
-  new: 'bg-yellow-100 text-yellow-800',
-  assigned: 'bg-blue-100 text-blue-800',
-  in_progress: 'bg-purple-100 text-purple-800',
-  pending: 'bg-orange-100 text-orange-800',
-  resolved: 'bg-green-100 text-green-800',
-  closed: 'bg-green-100 text-green-800',
-  cancelled: 'bg-red-100 text-red-800',
-}
-
-const priorityColors = {
-  low: 'bg-gray-100 text-gray-800',
-  medium: 'bg-blue-100 text-blue-800',
-  high: 'bg-orange-100 text-orange-800',
-  critical: 'bg-red-100 text-red-800',
-}
+const activityMeta = (action = '') =>
+  ACTIVITY[action.toUpperCase()] || {
+    label: action.charAt(0).toUpperCase() + action.slice(1).toLowerCase().replace('_', ' '),
+    icon: ClockIcon,
+    tone: 'bg-gray-100 text-gray-600',
+  }
 
 export default function TicketDetail() {
   const { id } = useParams()
@@ -158,6 +155,7 @@ export default function TicketDetail() {
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [showCloseModal, setShowCloseModal] = useState(false)
   const [showActionMenu, setShowActionMenu] = useState(false)
+  const [expanded, setExpanded] = useState({})
 
   // Form states
   const [assignForm, setAssignForm] = useState({ pic_id: '', pic_name: '', description: '' })
@@ -326,6 +324,14 @@ export default function TicketDetail() {
   const resolveEvidence = (ticket.attachments || []).filter((a) => a.category === 'evidence')
   // Kejadian penutupan terakhir: CLOSE (oleh requester) atau AUTO_CLOSE (otomatis)
   const closeEvent = [...(ticket.history || [])].reverse().find((h) => ['CLOSE', 'AUTO_CLOSE'].includes(h.action))
+  // Pelaku aktivitas: NIK requester/PIC ditampilkan sebagai nama
+  const actorLabel = (actor) => {
+    if (!actor) return 'System'
+    if (actor === 'system') return 'System'
+    if (actor === ticket.requester_name && ticket.requester_fullname) return ticket.requester_fullname
+    if (actor === ticket.pic_name && ticket.pic_fullname) return ticket.pic_fullname
+    return actor
+  }
 
   const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md'
 
@@ -504,16 +510,62 @@ export default function TicketDetail() {
             </section>
           )}
         </div>
+
+        {/* Riwayat aktivitas */}
+        <div className="bg-white rounded-lg shadow p-5 mt-4">
+          <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-4">
+            Activity <span className="text-gray-400 normal-case">({ticket.history?.length || 0})</span>
+          </h2>
+          <ol className="space-y-0">
+            {ticket.history?.map((item, idx) => {
+              const meta = activityMeta(item.action)
+              const long = (item.description || '').length > 160
+              const open = expanded[item.id]
+              const last = idx === ticket.history.length - 1
+              return (
+                <li key={item.id} className="relative flex gap-3 pb-5 last:pb-0">
+                  {!last && <span className="absolute left-[13px] top-7 bottom-0 w-px bg-gray-200" />}
+                  <span className={`relative h-7 w-7 rounded-full flex items-center justify-center shrink-0 ${meta.tone}`}>
+                    <meta.icon className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <p className="text-sm font-medium text-gray-900">
+                        {meta.label}
+                        <span className="font-normal text-gray-500"> · {actorLabel(item.actor_name)}</span>
+                      </p>
+                      <time className="text-xs text-gray-400 tabular-nums">{formatDate(item.created_at)}</time>
+                    </div>
+                    {item.description && (
+                      <div className="mt-1">
+                        <p className={`text-sm text-gray-600 whitespace-pre-wrap break-words ${long && !open ? 'line-clamp-2' : ''}`}>
+                          {item.description}
+                        </p>
+                        {long && (
+                          <button
+                            type="button"
+                            onClick={() => setExpanded((e) => ({ ...e, [item.id]: !e[item.id] }))}
+                            className="text-xs text-blue-600 hover:text-blue-800 mt-0.5"
+                          >
+                            {open ? 'Show less' : 'Show more'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
         </div>
 
-        {/* Panel kanan */}
-        <div className="flex flex-col gap-4 lg:min-h-0">
-          <div className="shrink-0 bg-white rounded-lg shadow px-5 py-3">
+        {/* Panel kanan: properti tiket */}
+        <div className="lg:min-h-0 lg:overflow-y-auto">
+          <div className="bg-white rounded-lg shadow px-5 py-3">
             <dl className="divide-y">
               <Field label="Requester">{ticket.requester_fullname || ticket.requester_name || '-'}</Field>
-              <Field label="Team">
-                {ticket.team_desc || ticket.department || '-'}
-              </Field>
+              <Field label="Team">{ticket.team_desc || ticket.department || '-'}</Field>
               <Field label="Category">{ticket.category || '-'}</Field>
               <Field label="PIC">{ticket.pic_fullname || ticket.pic_name || '-'}</Field>
               <Field label="Created">{formatDate(ticket.created_at)}</Field>
@@ -522,28 +574,6 @@ export default function TicketDetail() {
                 {ticket.status === 'closed' && ticket.closed_at ? formatDate(ticket.closed_at) : '-'}
               </Field>
             </dl>
-          </div>
-
-          <div className="bg-white rounded-lg shadow p-5 lg:flex-1 lg:min-h-0 flex flex-col">
-            <h2 className="shrink-0 text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">
-              Timeline <span className="text-gray-400 normal-case">({ticket.history?.length || 0})</span>
-            </h2>
-            <div className="lg:min-h-0 lg:overflow-y-auto -mr-2 pr-2">
-            <ol className="relative border-l border-gray-200 ml-1.5 space-y-4">
-              {ticket.history?.map((item) => (
-                <li key={item.id} className="pl-4 relative">
-                  <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${timelineDot(item.action)}`} />
-                  <p className="text-xs font-semibold text-gray-800 capitalize">{item.action?.toLowerCase().replace('_', ' ')}</p>
-                  {item.description && (
-                    <p className="text-sm text-gray-600 mt-0.5 break-words">{item.description}</p>
-                  )}
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {item.actor_name} · {formatDate(item.created_at)}
-                  </p>
-                </li>
-              ))}
-            </ol>
-            </div>
           </div>
         </div>
       </div>
