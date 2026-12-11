@@ -471,27 +471,28 @@ export default function Tickets() {
     : null
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Tickets</h1>
+    // Halaman mengisi tinggi area konten; hanya list data yang di-scroll
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex justify-between items-center mb-3 shrink-0">
+        <h1 className="text-xl font-bold text-gray-900">List Tickets</h1>
         <Link
           to="/tickets/new"
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+          className="px-3 py-1.5 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700"
         >
           + New Ticket
         </Link>
       </div>
 
       {/* Filters */}
-      <div className="bg-white rounded-lg shadow p-4 mb-6 flex flex-wrap gap-4">
-        <div className="relative w-72">
-          <MagnifyingGlassIcon className="h-5 w-5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="bg-white rounded-lg shadow px-3 py-2 mb-3 flex flex-wrap items-center gap-2 shrink-0">
+        <div className="relative w-64">
+          <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={filters.search}
             onChange={(e) => handleFilterChange('search', e.target.value)}
             placeholder="Cari ID, judul, requester, team, PIC..."
-            className="border rounded-lg pl-10 pr-8 py-2 w-full"
+            className="border rounded-md pl-8 pr-7 py-1.5 text-sm w-full"
           />
           {filters.search && (
             <button
@@ -507,7 +508,7 @@ export default function Tickets() {
         <select
           value={filters.status}
           onChange={(e) => handleFilterChange('status', e.target.value)}
-          className="border rounded-lg px-3 py-2"
+          className="border rounded-md px-2.5 py-1.5 text-sm"
         >
           <option value="">All Status</option>
           <option value="new">New</option>
@@ -520,7 +521,7 @@ export default function Tickets() {
         <select
           value={filters.priority}
           onChange={(e) => handleFilterChange('priority', e.target.value)}
-          className="border rounded-lg px-3 py-2"
+          className="border rounded-md px-2.5 py-1.5 text-sm"
         >
           <option value="">All Priority</option>
           <option value="low">Low</option>
@@ -531,7 +532,7 @@ export default function Tickets() {
         <select
           value={filters.pic}
           onChange={(e) => handleFilterChange('pic', e.target.value)}
-          className="border rounded-lg px-3 py-2"
+          className="border rounded-md px-2.5 py-1.5 text-sm"
         >
           <option value="">All PIC</option>
           <option value="__none__">Unassigned</option>
@@ -548,10 +549,10 @@ export default function Tickets() {
             <button
               type="button"
               onClick={() => setShowColumnMenu((v) => !v)}
-              className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded-md hover:bg-gray-50"
               title="Tampilkan / sembunyikan dan urutkan kolom"
             >
-              <ViewColumnsIcon className="h-5 w-5" />
+              <ViewColumnsIcon className="h-4 w-4" />
               Kolom
             </button>
             {showColumnMenu && (
@@ -606,16 +607,16 @@ export default function Tickets() {
           <button
             onClick={handleDownloadExcel}
             disabled={sortedTickets.length === 0}
-            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <ArrowDownTrayIcon className="h-5 w-5" />
+            <ArrowDownTrayIcon className="h-4 w-4" />
             Download Excel
           </button>
         </div>
       </div>
 
       {sortLabel && (
-        <div className="mb-2 flex items-center gap-2 text-sm text-gray-600">
+        <div className="mb-2 flex items-center gap-2 text-sm text-gray-600 shrink-0">
           <span>Urut: <b>{sortLabel}</b></span>
           <button
             type="button"
@@ -629,7 +630,8 @@ export default function Tickets() {
       )}
 
       {/* Table */}
-      <div className="bg-white rounded-lg shadow overflow-x-auto">
+      {/* Scroll (vertikal & horizontal) hanya di dalam list data */}
+      <div className="flex-1 min-h-0 bg-white rounded-lg shadow overflow-auto">
         {loading ? (
           <div className="flex items-center justify-center h-64">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
@@ -649,16 +651,16 @@ export default function Tickets() {
                 <col key={c.key} style={{ width: colWidth(c) }} />
               ))}
             </colgroup>
-            <thead className="bg-gray-50">
+            <thead>
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">#</th>
+                <th className="sticky top-0 z-10 bg-gray-50 border-b px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">#</th>
                 {visibleColumns.map((c) => {
                   const active = activeSort.key === c.key
                   return (
                     <th
                       key={c.key}
                       onClick={() => toggleSort(c.key)}
-                      className="group relative px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100"
+                      className="group sticky top-0 z-10 bg-gray-50 border-b px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100"
                       title="Klik untuk urutkan (naik / turun)"
                     >
                       <span className="flex items-center gap-1 pr-2">
@@ -700,7 +702,7 @@ export default function Tickets() {
 
       {/* Pagination */}
       {!loading && sortedTickets.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-4 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-3 px-1 shrink-0">
           <div className="flex items-center gap-3 text-sm text-gray-500">
             <span>
               Menampilkan {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedTickets.length)} dari {sortedTickets.length} tiket

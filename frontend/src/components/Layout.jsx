@@ -9,7 +9,7 @@ import {
 
 const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
-  { name: 'Tickets', href: '/tickets', icon: TicketIcon },
+  { name: 'List Tickets', href: '/tickets', icon: TicketIcon },
   { name: 'New Ticket', href: '/tickets/new', icon: PlusCircleIcon },
 ]
 
@@ -18,9 +18,10 @@ export default function Layout() {
   const location = useLocation()
 
   return (
-    <div className="min-h-screen flex">
+    // Tinggi tetap = layar; yang di-scroll hanya area konten (dan list data di halaman Tickets)
+    <div className="h-screen flex overflow-hidden">
       {/* Sidebar */}
-      <div className="w-64 shrink-0 bg-gray-900 text-white">
+      <div className="w-64 shrink-0 bg-gray-900 text-white overflow-y-auto">
         <div className="p-4 flex items-center gap-3">
           <img src="/logo-sidebar.png" alt="CKD Otto" className="h-10 w-auto" />
           <h1 className="text-xl font-bold">E-Ticket</h1>
@@ -48,17 +49,12 @@ export default function Layout() {
 
       {/* Main content */}
       {/* min-w-0: konten lebar (tabel) di-scroll di dalam, tidak mendorong sidebar */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
         {/* Top bar */}
-        <header className="bg-white shadow h-16 relative">
-          {/* Full-width logo background */}
-          <img
-            src="/logo-header-full.png"
-            alt="CKD Otto"
-            className="absolute inset-0 w-full h-full object-contain object-left"
-          />
-          {/* User info overlay on the right */}
-          <div className="absolute right-0 top-0 h-full flex items-center gap-4 px-6 bg-white/90">
+        <header className="bg-white shadow h-14 shrink-0 flex items-center justify-between px-6">
+          <img src="/logo-header-full.png" alt="CKD Otto" className="h-8 w-auto" />
+          {/* User info di kanan */}
+          <div className="flex items-center gap-4">
             {/* Nama & akun dari token SSO (Keycloak), NIK & role dari data E-Ticket */}
             <div className="text-right leading-tight" title={`Login SSO: ${user?.username || '-'}`}>
               <div className="text-sm font-medium text-gray-800">
@@ -81,7 +77,7 @@ export default function Layout() {
         </header>
 
         {/* Page content */}
-        <main className="flex-1 p-6 overflow-auto">
+        <main className="flex-1 min-h-0 p-5 overflow-auto flex flex-col">
           <Outlet />
         </main>
       </div>
