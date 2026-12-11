@@ -2,10 +2,16 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ticketsAPI } from '../services/api'
 import toast from 'react-hot-toast'
-import { XMarkIcon } from '@heroicons/react/24/outline'
+import { XMarkIcon, PaperClipIcon } from '@heroicons/react/24/outline'
 
 const categories = ['Hardware', 'Software', 'Network', 'Access', 'Other']
 const priorities = ['low', 'medium', 'high', 'critical']
+const MAX_FILES = 5
+const MAX_FILE_SIZE = 2 * 1024 * 1024
+
+const inputClass =
+  'w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-50 disabled:text-gray-500'
+const labelClass = 'block text-xs font-medium text-gray-600 mb-1'
 
 export default function CreateTicket() {
   const navigate = useNavigate()
@@ -44,8 +50,14 @@ export default function CreateTicket() {
 
   const handleFileChange = (e) => {
     const newFiles = Array.from(e.target.files)
-    if (files.length + newFiles.length > 5) {
-      toast.error('Maximum 5 files allowed')
+    e.target.value = '' // allow picking the same file again
+    if (files.length + newFiles.length > MAX_FILES) {
+      toast.error(`Maximum ${MAX_FILES} files allowed`)
+      return
+    }
+    const tooBig = newFiles.find((f) => f.size > MAX_FILE_SIZE)
+    if (tooBig) {
+      toast.error(`${tooBig.name}: maximum size is 2MB`)
       return
     }
     setFiles([...files, ...newFiles])
@@ -71,12 +83,12 @@ export default function CreateTicket() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Create New Ticket</h1>
+    <div className="max-w-2xl mx-auto w-full">
+      <h1 className="text-xl font-bold text-gray-900 mb-3">Create New Ticket</h1>
 
-      <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow p-6 space-y-6">
+      <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow p-5 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className={labelClass}>
             Title <span className="text-red-500">*</span>
           </label>
           <input
@@ -84,14 +96,14 @@ export default function CreateTicket() {
             name="title"
             value={form.title}
             onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            placeholder="Brief description of the issue"
+            className={inputClass}
+            placeholder="Brief summary of the issue"
             required
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label className={labelClass}>
             Description <span className="text-red-500">*</span>
           </label>
           <textarea
@@ -99,27 +111,25 @@ export default function CreateTicket() {
             value={form.description}
             onChange={handleChange}
             rows={4}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            placeholder="Detailed description of the issue..."
+            className={inputClass}
+            placeholder="Describe the issue in detail..."
             required
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Team
-            </label>
+            <label className={labelClass}>Team</label>
             <select
               key={`team-${form.department}`}
               name="department"
               value={form.department}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500"
+              className={inputClass}
               required
               disabled={myTeamId !== null && !!myTeamId}
             >
-              <option value="">Select Team</option>
+              <option value="">Select team</option>
               {teams.map((team) => (
                 <option key={team.team_id} value={team.team_id}>
                   {team.team_desc}
@@ -129,17 +139,17 @@ export default function CreateTicket() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className={labelClass}>
               Category <span className="text-red-500">*</span>
             </label>
             <select
               name="category"
               value={form.category}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              className={inputClass}
               required
             >
-              <option value="">Select Category</option>
+              <option value="">Select category</option>
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -150,70 +160,81 @@ export default function CreateTicket() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Priority
-          </label>
-          <div className="flex gap-4">
+          <span className={labelClass}>Priority</span>
+          <div className="inline-flex rounded-md border border-gray-300 overflow-hidden" role="radiogroup">
             {priorities.map((p) => (
-              <label key={p} className="flex items-center">
-                <input
-                  type="radio"
-                  name="priority"
-                  value={p}
-                  checked={form.priority === p}
-                  onChange={handleChange}
-                  className="mr-2"
-                />
-                <span className="text-sm capitalize">{p}</span>
-              </label>
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={form.priority === p}
+                onClick={() => setForm({ ...form, priority: p })}
+                className={`px-3 py-1 text-xs capitalize border-l border-gray-300 first:border-l-0 ${
+                  form.priority === p ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                {p}
+              </button>
             ))}
           </div>
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Attachments (max 5 files, 2MB each)
-          </label>
-          <input
-            type="file"
-            multiple
-            onChange={handleFileChange}
-            className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-            accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx"
-          />
+          <span className={labelClass}>Attachments</span>
+          <div className="flex items-center gap-3">
+            <label
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs border border-gray-300 rounded-md text-gray-700 ${
+                files.length >= MAX_FILES ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-gray-50'
+              }`}
+            >
+              <PaperClipIcon className="h-4 w-4" />
+              Add files
+              <input
+                type="file"
+                multiple
+                onChange={handleFileChange}
+                disabled={files.length >= MAX_FILES}
+                className="hidden"
+                accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx"
+              />
+            </label>
+            <span className="text-xs text-gray-400">
+              Max {MAX_FILES} files, 2MB each (jpg, png, pdf, doc, xls)
+            </span>
+          </div>
           {files.length > 0 && (
-            <div className="mt-2 space-y-2">
+            <ul className="mt-2 divide-y border rounded-md">
               {files.map((file, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between bg-gray-50 px-3 py-2 rounded"
-                >
-                  <span className="text-sm truncate">{file.name}</span>
+                <li key={`${file.name}-${index}`} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+                  <PaperClipIcon className="h-4 w-4 text-gray-400 shrink-0" />
+                  <span className="truncate flex-1">{file.name}</span>
+                  <span className="text-xs text-gray-400 shrink-0">{(file.size / 1024).toFixed(1)} KB</span>
                   <button
                     type="button"
                     onClick={() => removeFile(index)}
-                    className="text-red-500 hover:text-red-700"
+                    className="text-gray-400 hover:text-red-600"
+                    title="Remove"
                   >
-                    <XMarkIcon className="h-5 w-5" />
+                    <XMarkIcon className="h-4 w-4" />
                   </button>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
 
-        <div className="flex gap-4">
+        <div className="flex justify-end gap-2 pt-3 border-t">
           <button
             type="button"
             onClick={() => navigate('/tickets')}
-            className="flex-1 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+            className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={loading}
-            className="flex-1 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50"
           >
             {loading ? 'Creating...' : 'Create Ticket'}
           </button>

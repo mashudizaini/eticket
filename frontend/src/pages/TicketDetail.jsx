@@ -4,10 +4,7 @@ import { ticketsAPI, dashboardAPI } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 import {
-  ClockIcon,
-  UserIcon,
-  CheckCircleIcon,
-  XCircleIcon,
+  ArrowLeftIcon,
   PaperClipIcon,
   ChevronDownIcon,
   XMarkIcon,
@@ -24,13 +21,51 @@ function AttachmentLink({ att }) {
       href={`/${att.file_path}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded"
+      className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-50"
     >
-      <PaperClipIcon className="h-5 w-5 text-gray-400" />
-      <span className="text-blue-600 hover:underline">{att.file_name}</span>
-      <span className="text-sm text-gray-500">({(att.file_size / 1024).toFixed(1)} KB)</span>
+      <PaperClipIcon className="h-4 w-4 text-gray-400 shrink-0" />
+      <span className="text-blue-600 hover:underline truncate flex-1">{att.file_name}</span>
+      <span className="text-xs text-gray-400 shrink-0">{(att.file_size / 1024).toFixed(1)} KB</span>
     </a>
   )
+}
+
+function AttachmentList({ items }) {
+  return (
+    <div className="border rounded-md divide-y">
+      {items.map((att) => (
+        <AttachmentLink key={att.id} att={att} />
+      ))}
+    </div>
+  )
+}
+
+function Badge({ className, children }) {
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${className}`}>
+      {children}
+    </span>
+  )
+}
+
+function Field({ label, children }) {
+  return (
+    <div className="flex justify-between gap-3 py-2 text-sm">
+      <dt className="text-gray-500 shrink-0">{label}</dt>
+      <dd className="text-gray-900 text-right min-w-0 break-words">{children}</dd>
+    </div>
+  )
+}
+
+// Warna titik timeline berdasarkan jenis aksi
+const timelineDot = (action = '') => {
+  const a = action.toUpperCase()
+  if (a.includes('CANCEL')) return 'bg-red-500'
+  if (a.includes('RESOLVE') || a.includes('FINISH') || a.includes('CLOSE')) return 'bg-green-500'
+  if (a.includes('POSTPONE') || a.includes('PENDING')) return 'bg-orange-400'
+  if (a.includes('ASSIGN')) return 'bg-purple-500'
+  if (a.includes('EMAIL') || a.includes('EVIDENCE')) return 'bg-gray-400'
+  return 'bg-blue-500'
 }
 
 const statusColors = {
@@ -48,14 +83,6 @@ const priorityColors = {
   medium: 'bg-blue-100 text-blue-800',
   high: 'bg-orange-100 text-orange-800',
   critical: 'bg-red-100 text-red-800',
-}
-
-const actionIcons = {
-  CREATED: ClockIcon,
-  ASSIGNED: UserIcon,
-  UPDATED: ClockIcon,
-  CLOSED: CheckCircleIcon,
-  CANCELLED: XCircleIcon,
 }
 
 export default function TicketDetail() {
@@ -238,19 +265,33 @@ export default function TicketDetail() {
   const requestAttachments = (ticket.attachments || []).filter((a) => a.category !== 'evidence')
   const resolveEvidence = (ticket.attachments || []).filter((a) => a.category === 'evidence')
 
+  const btn = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md'
+
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className="max-w-6xl mx-auto w-full">
+      <button
+        onClick={() => navigate('/tickets')}
+        className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-gray-800 mb-2"
+      >
+        <ArrowLeftIcon className="h-3.5 w-3.5" />
+        List Tickets
+      </button>
+
       {/* Header */}
-      <div className="flex justify-between items-start mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">{ticket.ticket_id}</h1>
-          <p className="text-gray-600 mt-1">{ticket.title}</p>
+      <div className="flex flex-wrap justify-between items-start gap-3 mb-4">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold text-gray-900 break-words">{ticket.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+            <span className="font-mono text-xs text-gray-500">#{ticket.ticket_id}</span>
+            <Badge className={statusColors[ticket.status]}>{ticket.status?.replace('_', ' ')}</Badge>
+            <Badge className={priorityColors[ticket.priority]}>{ticket.priority}</Badge>
+          </div>
         </div>
         <div className="flex gap-2">
           {canAssign && (
             <button
               onClick={() => setShowAssignModal(true)}
-              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+              className={`${btn} bg-purple-600 text-white hover:bg-purple-700`}
             >
               Assign PIC
             </button>
@@ -259,28 +300,28 @@ export default function TicketDetail() {
             <div className="relative">
               <button
                 onClick={() => setShowActionMenu(!showActionMenu)}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center gap-2"
+                className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}
               >
                 Action
                 <ChevronDownIcon className="h-4 w-4" />
               </button>
               {showActionMenu && (
-                <div className="absolute right-0 mt-1 w-40 bg-white border rounded-lg shadow-lg z-10">
+                <div className="absolute right-0 mt-1 w-36 bg-white border rounded-md shadow-lg z-10 py-1">
                   <button
                     onClick={() => { setShowActionMenu(false); setShowFinishModal(true) }}
-                    className="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm rounded-t-lg"
+                    className="w-full text-left px-3 py-1.5 hover:bg-gray-50 text-sm"
                   >
                     Resolve
                   </button>
                   <button
                     onClick={() => { setShowActionMenu(false); setShowPostponeModal(true) }}
-                    className="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm"
+                    className="w-full text-left px-3 py-1.5 hover:bg-gray-50 text-sm"
                   >
                     Postpone
                   </button>
                   <button
                     onClick={() => { setShowActionMenu(false); setShowCancelModal(true) }}
-                    className="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm text-red-600 rounded-b-lg"
+                    className="w-full text-left px-3 py-1.5 hover:bg-gray-50 text-sm text-red-600"
                   >
                     Cancel
                   </button>
@@ -291,7 +332,7 @@ export default function TicketDetail() {
           {canClose && (
             <button
               onClick={() => setShowCloseModal(true)}
-              className="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700"
+              className={`${btn} bg-teal-600 text-white hover:bg-teal-700`}
             >
               Close Ticket
             </button>
@@ -299,142 +340,95 @@ export default function TicketDetail() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-6">
-        {/* Main Info */}
-        <div className="col-span-2 space-y-6">
-          {/* Details Card */}
-          <div className="bg-white rounded-lg shadow p-6">
-            <h2 className="text-lg font-semibold mb-4">Details</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-gray-500">Status</p>
-                <span className={`inline-block mt-1 px-2 py-1 rounded-full text-xs font-medium ${statusColors[ticket.status]}`}>
-                  {ticket.status}
-                </span>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Priority</p>
-                <span className={`inline-block mt-1 px-2 py-1 rounded-full text-xs font-medium ${priorityColors[ticket.priority]}`}>
-                  {ticket.priority}
-                </span>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Team</p>
-                <p className="mt-1 font-medium">
-                  {ticket.team_desc ? `${ticket.team_id} - ${ticket.team_desc}` : (ticket.department || '-')}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Category</p>
-                <p className="mt-1 font-medium">{ticket.category || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Requester</p>
-                <p className="mt-1 font-medium">{ticket.requester_fullname || ticket.requester_name}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">PIC</p>
-                <p className="mt-1 font-medium">{ticket.pic_fullname || ticket.pic_name || '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Created</p>
-                <p className="mt-1 font-medium">{formatDate(ticket.created_at)}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Resolved</p>
-                <p className="mt-1 font-medium">{ticket.resolved_at ? formatDate(ticket.resolved_at) : '-'}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Closed</p>
-                <p className="mt-1 font-medium">
-                  {ticket.status === 'closed' && ticket.closed_at ? formatDate(ticket.closed_at) : '-'}
-                </p>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+        {/* Konten utama */}
+        <div className="lg:col-span-2 bg-white rounded-lg shadow p-5 space-y-5">
+          <section>
+            <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Description</h2>
+            <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.description || '-'}</p>
+          </section>
 
-            {ticket.description && (
-              <div className="mt-6">
-                <p className="text-sm text-gray-500 mb-2">Description</p>
-                <p className="text-gray-700 whitespace-pre-wrap">{ticket.description}</p>
-              </div>
-            )}
-
-            {ticket.resolution && (
-              <div className="mt-6 p-4 bg-green-50 rounded-lg">
-                <p className="text-sm text-gray-500 mb-2">Resolution ({ticket.resolution_status})</p>
-                <p className="text-gray-700 whitespace-pre-wrap">{ticket.resolution}</p>
-              </div>
-            )}
-
-            {resolveEvidence.length > 0 && (
-              <div className="mt-4">
-                <p className="text-sm text-gray-500 mb-2">Resolve Evidence</p>
-                <div className="space-y-1">
-                  {resolveEvidence.map((att) => (
-                    <AttachmentLink key={att.id} att={att} />
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {ticket.cancel_reason && (
-              <div className="mt-6 p-4 bg-red-50 rounded-lg">
-                <p className="text-sm text-gray-500 mb-2">Cancel Reason</p>
-                <p className="text-gray-700">{ticket.cancel_reason}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Attachments */}
           {requestAttachments.length > 0 && (
-            <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-lg font-semibold mb-4">Attachments</h2>
-              <div className="space-y-2">
-                {requestAttachments.map((att) => (
-                  <AttachmentLink key={att.id} att={att} />
-                ))}
-              </div>
-            </div>
+            <section>
+              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+                Attachments <span className="text-gray-400 normal-case">({requestAttachments.length})</span>
+              </h2>
+              <AttachmentList items={requestAttachments} />
+            </section>
+          )}
+
+          {ticket.resolution && (
+            <section className="border-l-2 border-green-500 pl-3">
+              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
+                Resolution{ticket.resolution_status && <span className="normal-case"> · {ticket.resolution_status}</span>}
+              </h2>
+              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.resolution}</p>
+            </section>
+          )}
+
+          {resolveEvidence.length > 0 && (
+            <section>
+              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">
+                Resolve Evidence <span className="text-gray-400 normal-case">({resolveEvidence.length})</span>
+              </h2>
+              <AttachmentList items={resolveEvidence} />
+            </section>
+          )}
+
+          {ticket.cancel_reason && (
+            <section className="border-l-2 border-red-500 pl-3">
+              <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Cancel Reason</h2>
+              <p className="text-sm text-gray-800 whitespace-pre-wrap break-words">{ticket.cancel_reason}</p>
+            </section>
           )}
         </div>
 
-        {/* Timeline */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold mb-4">Timeline</h2>
-          <div className="space-y-4">
-            {ticket.history?.map((item, index) => {
-              const Icon = actionIcons[item.action] || ClockIcon
-              return (
-                <div key={item.id} className="flex gap-3">
-                  <div className="flex-shrink-0">
-                    <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
-                      <Icon className="h-4 w-4 text-blue-600" />
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900">{item.action}</p>
-                    {item.description && (
-                      <p className="text-sm text-gray-600 mt-1">{item.description}</p>
-                    )}
-                    <p className="text-xs text-gray-400 mt-1">
-                      {item.actor_name} - {formatDate(item.created_at)}
-                    </p>
-                  </div>
-                </div>
-              )
-            })}
+        {/* Panel kanan */}
+        <div className="space-y-4">
+          <div className="bg-white rounded-lg shadow px-5 py-3">
+            <dl className="divide-y">
+              <Field label="Requester">{ticket.requester_fullname || ticket.requester_name || '-'}</Field>
+              <Field label="Team">
+                {ticket.team_desc ? `${ticket.team_id} - ${ticket.team_desc}` : (ticket.department || '-')}
+              </Field>
+              <Field label="Category">{ticket.category || '-'}</Field>
+              <Field label="PIC">{ticket.pic_fullname || ticket.pic_name || '-'}</Field>
+              <Field label="Created">{formatDate(ticket.created_at)}</Field>
+              <Field label="Resolved">{ticket.resolved_at ? formatDate(ticket.resolved_at) : '-'}</Field>
+              <Field label="Closed">
+                {ticket.status === 'closed' && ticket.closed_at ? formatDate(ticket.closed_at) : '-'}
+              </Field>
+            </dl>
+          </div>
+
+          <div className="bg-white rounded-lg shadow p-5">
+            <h2 className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Timeline</h2>
+            <ol className="relative border-l border-gray-200 ml-1.5 space-y-4">
+              {ticket.history?.map((item) => (
+                <li key={item.id} className="pl-4 relative">
+                  <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${timelineDot(item.action)}`} />
+                  <p className="text-xs font-semibold text-gray-800 capitalize">{item.action?.toLowerCase()}</p>
+                  {item.description && (
+                    <p className="text-sm text-gray-600 mt-0.5 break-words">{item.description}</p>
+                  )}
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    {item.actor_name} · {formatDate(item.created_at)}
+                  </p>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </div>
 
       {/* Assign Modal */}
       {showAssignModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Assign PIC</h3>
+        <div className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-5 w-full max-w-md">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">Assign PIC</h3>
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-xs font-medium text-gray-600 mb-1">
                   Select PIC
                 </label>
                 <select
@@ -447,7 +441,7 @@ export default function TicketDetail() {
                       pic_name: selectedUser?.employee_number || ''
                     })
                   }}
-                  className="w-full px-4 py-2 border rounded-lg"
+                  className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 >
                   <option value="">Select User</option>
                   {users.map((u) => (
@@ -458,28 +452,28 @@ export default function TicketDetail() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-xs font-medium text-gray-600 mb-1">
                   Note
                 </label>
                 <textarea
                   value={assignForm.description}
                   onChange={(e) => setAssignForm({ ...assignForm, description: e.target.value })}
                   rows={3}
-                  className="w-full px-4 py-2 border rounded-lg"
+                  className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 />
               </div>
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => setShowAssignModal(false)}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
+                className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleAssign}
                 disabled={!assignForm.pic_id}
-                className="flex-1 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
+                className="px-4 py-1.5 text-sm rounded-md bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
               >
                 Assign
               </button>
@@ -490,26 +484,26 @@ export default function TicketDetail() {
 
       {/* Finish Modal */}
       {showFinishModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Resolve Ticket</h3>
+        <div className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-5 w-full max-w-md">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">Resolve Ticket</h3>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-gray-600 mb-1">
                 Resolution Note
               </label>
               <textarea
                 value={finishForm.resolution}
                 onChange={(e) => setFinishForm({ ...finishForm, resolution: e.target.value })}
                 rows={3}
-                className="w-full px-4 py-2 border rounded-lg"
+                className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-gray-600 mb-1">
                 Evidence <span className="font-normal text-gray-400">(optional)</span>
               </label>
               <label
-                className={`flex items-center justify-center gap-2 w-full px-4 py-3 border-2 border-dashed rounded-lg text-sm ${
+                className={`flex items-center justify-center gap-2 w-full px-4 py-2.5 border border-dashed border-gray-300 rounded-md text-sm ${
                   evidenceFiles.length >= EVIDENCE_MAX_FILES
                     ? 'text-gray-300 cursor-not-allowed'
                     : 'text-gray-600 hover:bg-gray-50 cursor-pointer'
@@ -549,21 +543,21 @@ export default function TicketDetail() {
                 </ul>
               )}
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => {
                   setShowFinishModal(false)
                   setEvidenceFiles([])
                 }}
                 disabled={resolving}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleFinish}
                 disabled={resolving}
-                className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+                className="px-4 py-1.5 text-sm rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
               >
                 {resolving ? 'Resolving...' : 'Resolve Ticket'}
               </button>
@@ -574,11 +568,11 @@ export default function TicketDetail() {
 
       {/* Postpone Modal */}
       {showPostponeModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Postpone Ticket</h3>
+        <div className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-5 w-full max-w-md">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">Postpone Ticket</h3>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-gray-600 mb-1">
                 Description
               </label>
               <textarea
@@ -586,19 +580,19 @@ export default function TicketDetail() {
                 onChange={(e) => setPostponeForm({ description: e.target.value })}
                 rows={3}
                 placeholder="Reason for postponing..."
-                className="w-full px-4 py-2 border rounded-lg"
+                className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => { setShowPostponeModal(false); setPostponeForm({ description: '' }) }}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
+                className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
               >
                 Back
               </button>
               <button
                 onClick={handlePostpone}
-                className="flex-1 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600"
+                className="px-4 py-1.5 text-sm rounded-md bg-orange-500 text-white hover:bg-orange-600"
               >
                 Postpone
               </button>
@@ -609,32 +603,32 @@ export default function TicketDetail() {
 
       {/* Cancel Modal */}
       {showCancelModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Cancel Ticket</h3>
+        <div className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-5 w-full max-w-md">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">Cancel Ticket</h3>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-gray-600 mb-1">
                 Cancel Reason
               </label>
               <textarea
                 value={cancelForm.cancel_reason}
                 onChange={(e) => setCancelForm({ cancel_reason: e.target.value })}
                 rows={3}
-                className="w-full px-4 py-2 border rounded-lg"
+                className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
                 required
               />
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => setShowCancelModal(false)}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
+                className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
               >
                 Back
               </button>
               <button
                 onClick={handleCancel}
                 disabled={!cancelForm.cancel_reason}
-                className="flex-1 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+                className="px-4 py-1.5 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
               >
                 Cancel Ticket
               </button>
@@ -645,14 +639,14 @@ export default function TicketDetail() {
 
       {/* Close Modal */}
       {showCloseModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold mb-4">Close Ticket</h3>
-            <p className="text-gray-600 mb-4">
+        <div className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl p-5 w-full max-w-md">
+            <h3 className="text-base font-semibold text-gray-900 mb-4">Close Ticket</h3>
+            <p className="text-sm text-gray-600 mb-4">
               This ticket has been resolved by the IT/PLANT team. Do you confirm closing this ticket?
             </p>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-gray-600 mb-1">
                 Note (optional)
               </label>
               <textarea
@@ -660,19 +654,19 @@ export default function TicketDetail() {
                 onChange={(e) => setCloseNote(e.target.value)}
                 rows={3}
                 placeholder="Add a closing note..."
-                className="w-full px-4 py-2 border rounded-lg"
+                className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-            <div className="flex gap-3 mt-6">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 onClick={() => setShowCloseModal(false)}
-                className="flex-1 py-2 border rounded-lg hover:bg-gray-50"
+                className="px-4 py-1.5 text-sm border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50"
               >
                 Cancel
               </button>
               <button
                 onClick={handleClose}
-                className="flex-1 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700"
+                className="px-4 py-1.5 text-sm rounded-md bg-teal-600 text-white hover:bg-teal-700"
               >
                 Confirm Close
               </button>
