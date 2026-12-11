@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ticketsAPI } from '../services/api'
 import * as XLSX from 'xlsx'
+import toast from 'react-hot-toast'
 import {
   ArrowDownTrayIcon,
   MagnifyingGlassIcon,
@@ -9,6 +10,8 @@ import {
   ViewColumnsIcon,
   ChevronUpIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   ArrowPathIcon,
 } from '@heroicons/react/24/outline'
 
@@ -226,6 +229,7 @@ export default function Tickets() {
   const [showColumnMenu, setShowColumnMenu] = useState(false)
   const columnMenuRef = useRef(null)
   const [showDownload, setShowDownload] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [dl, setDl] = useState({
     scope: 'view', // view = sesuai filter & pencarian, all = semua tiket
     columns: 'visible', // visible = kolom yang tampil, all = semua kolom
@@ -235,7 +239,6 @@ export default function Tickets() {
     format: 'xlsx',
     summary: true,
   })
-  const downloadRef = useRef(null)
   const resizeRef = useRef(null)
   const lastResizeEndRef = useRef(0)
 
@@ -270,13 +273,12 @@ export default function Tickets() {
     return () => document.removeEventListener('mousedown', onClick)
   }, [showColumnMenu])
 
+  // Popup download: tutup dengan Esc
   useEffect(() => {
     if (!showDownload) return
-    const onClick = (e) => {
-      if (downloadRef.current && !downloadRef.current.contains(e.target)) setShowDownload(false)
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    const onKey = (e) => e.key === 'Escape' && setShowDownload(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [showDownload])
 
   const fetchTickets = async () => {
@@ -483,10 +485,33 @@ export default function Tickets() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dl, allTickets, sortedTickets])
 
-  const handleDownload = () => {
-    if (reportRows.length === 0) return
-    const cols = dl.columns === 'all' ? layout.order.map((k) => COLUMN_MAP[k]) : visibleColumns
+  const countBy = (rows, fn) => {
+    const m = {}
+    rows.forEach((t) => {
+      const k = fn(t) || '-'
+      m[k] = (m[k] || 0) + 1
+    })
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }
 
+  const reportMeta = () => {
+    const dateLabel = { created_at: 'Created', resolved_at: 'Resolved', closed_at: 'Closed' }[dl.dateField]
+    return [
+      ['Generated', formatDate(new Date())],
+      ['Data', dl.scope === 'all' ? 'All tickets' : 'Current view (filters & search)'],
+      ['Period', dl.from || dl.to ? `${dateLabel}: ${dl.from || '...'} to ${dl.to || '...'}` : 'All dates'],
+      ['Total tickets', String(reportRows.length)],
+    ]
+  }
+
+  const summaryGroups = () => [
+    ['Status', countBy(reportRows, (t) => t.status)],
+    ['Priority', countBy(reportRows, (t) => t.priority)],
+    ['Team', countBy(reportRows, teamText)],
+    ['PIC', countBy(reportRows, picText)],
+  ]
+
+  const downloadExcel = (cols, fileBase) => {
     const data = reportRows.map((t, i) => {
       const row = { No: i + 1 }
       cols.forEach((c) => {
@@ -494,53 +519,104 @@ export default function Tickets() {
       })
       return row
     })
-
     const ws = XLSX.utils.json_to_sheet(data)
     ws['!cols'] = Object.keys(data[0]).map((key) => ({
       wch: Math.min(60, Math.max(key.length, ...data.map((row) => String(row[key] || '').length)) + 2),
     }))
-
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Tickets')
 
-    // Sheet ringkasan (hanya Excel): jumlah per status, priority, team, PIC
-    if (dl.format === 'xlsx' && dl.summary) {
-      const countBy = (fn) => {
-        const m = {}
-        reportRows.forEach((t) => {
-          const k = fn(t) || '-'
-          m[k] = (m[k] || 0) + 1
-        })
-        return Object.entries(m).sort((a, b) => b[1] - a[1])
-      }
-      const dateLabel = { created_at: 'Created', resolved_at: 'Resolved', closed_at: 'Closed' }[dl.dateField]
-      const aoa = [
-        ['Ticket Report'],
-        ['Generated', formatDate(new Date())],
-        ['Data', dl.scope === 'all' ? 'All tickets' : 'Current view (filters & search)'],
-        ['Period', dl.from || dl.to ? `${dateLabel}: ${dl.from || '...'} to ${dl.to || '...'}` : 'All dates'],
-        ['Total tickets', reportRows.length],
-      ]
-      const block = (title, entries) => {
+    if (dl.summary) {
+      const aoa = [['Ticket Report'], ...reportMeta()]
+      summaryGroups().forEach(([title, entries]) => {
         aoa.push([], [title, 'Tickets'])
         entries.forEach(([k, v]) => aoa.push([k, v]))
-      }
-      block('Status', countBy((t) => t.status))
-      block('Priority', countBy((t) => t.priority))
-      block('Team', countBy(teamText))
-      block('PIC', countBy(picText))
+      })
       const sum = XLSX.utils.aoa_to_sheet(aoa)
       sum['!cols'] = [{ wch: 36 }, { wch: 40 }]
       XLSX.utils.book_append_sheet(wb, sum, 'Summary')
     }
+    XLSX.writeFile(wb, `${fileBase}.xlsx`)
+  }
 
-    const dateStr = new Date().toISOString().slice(0, 10)
-    if (dl.format === 'csv') {
-      XLSX.writeFile(wb, `Tickets_${dateStr}.csv`, { bookType: 'csv' })
-    } else {
-      XLSX.writeFile(wb, `Tickets_${dateStr}.xlsx`)
+  const downloadPdf = async (cols, fileBase) => {
+    // Library PDF dimuat hanya saat dibutuhkan
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' })
+    const margin = 32
+    const pageWidth = doc.internal.pageSize.getWidth()
+    const pageHeight = doc.internal.pageSize.getHeight()
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(14)
+    doc.text('E-Ticket - Ticket Report', margin, margin + 6)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9)
+    doc.setTextColor(100)
+    doc.text(reportMeta().map(([k, v]) => `${k}: ${v}`).join('   |   '), margin, margin + 22)
+    doc.setTextColor(0)
+
+    let y = margin + 36
+    if (dl.summary) {
+      // Ringkasan: 4 tabel kecil berdampingan
+      const groups = summaryGroups()
+      const gap = 12
+      const w = (pageWidth - margin * 2 - gap * (groups.length - 1)) / groups.length
+      let maxY = y
+      groups.forEach(([title, entries], i) => {
+        autoTable(doc, {
+          startY: y,
+          margin: { left: margin + i * (w + gap) },
+          tableWidth: w,
+          head: [[title, 'Tickets']],
+          body: entries.slice(0, 12).concat(
+            entries.length > 12 ? [[`Others (${entries.length - 12})`, entries.slice(12).reduce((s, e) => s + e[1], 0)]] : []
+          ),
+          theme: 'grid',
+          styles: { fontSize: 7.5, cellPadding: 3, overflow: 'ellipsize' },
+          headStyles: { fillColor: [37, 99, 235], textColor: 255 },
+          columnStyles: { 1: { halign: 'right', cellWidth: 44 } },
+        })
+        maxY = Math.max(maxY, doc.lastAutoTable.finalY)
+      })
+      y = maxY + 16
     }
-    setShowDownload(false)
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin, bottom: 28 },
+      head: [['No', ...cols.map((c) => c.label)]],
+      body: reportRows.map((t, i) => [i + 1, ...cols.map((c) => String(c.exportValue(t) ?? '-'))]),
+      theme: 'striped',
+      styles: { fontSize: 7.5, cellPadding: 3, valign: 'middle' },
+      headStyles: { fillColor: [31, 41, 55], textColor: 255 },
+      columnStyles: { 0: { halign: 'right', cellWidth: 26 } },
+      didDrawPage: () => {
+        const page = doc.internal.getCurrentPageInfo().pageNumber
+        doc.setFontSize(8)
+        doc.setTextColor(150)
+        doc.text(`Page ${page}`, pageWidth - margin, pageHeight - 14, { align: 'right' })
+        doc.setTextColor(0)
+      },
+    })
+    doc.save(`${fileBase}.pdf`)
+  }
+
+  const handleDownload = async () => {
+    if (reportRows.length === 0) return
+    const cols = dl.columns === 'all' ? layout.order.map((k) => COLUMN_MAP[k]) : visibleColumns
+    const fileBase = `Tickets_${new Date().toISOString().slice(0, 10)}`
+    setDownloading(true)
+    try {
+      if (dl.format === 'pdf') await downloadPdf(cols, fileBase)
+      else downloadExcel(cols, fileBase)
+      setShowDownload(false)
+    } catch (err) {
+      console.error('Download failed:', err)
+      toast.error('Failed to create the report')
+    } finally {
+      setDownloading(false)
+    }
   }
 
   // Pagination computed values
@@ -700,116 +776,15 @@ export default function Tickets() {
             )}
           </div>
 
-          <div className="relative" ref={downloadRef}>
-            <button
-              type="button"
-              onClick={() => setShowDownload((v) => !v)}
-              disabled={allTickets.length === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <ArrowDownTrayIcon className="h-4 w-4" />
-              Download
-              <ChevronDownIcon className="h-3.5 w-3.5" />
-            </button>
-            {showDownload && (
-              <div className="absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-lg z-30 p-4 space-y-3 text-sm">
-                <p className="font-semibold text-gray-900">Download report</p>
-
-                <Choice
-                  label="Data"
-                  value={dl.scope}
-                  onChange={(v) => setDl({ ...dl, scope: v })}
-                  options={[
-                    { value: 'view', label: `Current view (${sortedTickets.length})` },
-                    { value: 'all', label: `All tickets (${allTickets.length})` },
-                  ]}
-                />
-
-                <div>
-                  <span className="block text-xs font-medium text-gray-600 mb-1">Period</span>
-                  <select
-                    value={dl.dateField}
-                    onChange={(e) => setDl({ ...dl, dateField: e.target.value })}
-                    className="w-full border rounded-md px-2 py-1.5 text-sm mb-1.5"
-                  >
-                    <option value="created_at">by Created date</option>
-                    <option value="resolved_at">by Resolved date</option>
-                    <option value="closed_at">by Closed date</option>
-                  </select>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="date"
-                      value={dl.from}
-                      max={dl.to || undefined}
-                      onChange={(e) => setDl({ ...dl, from: e.target.value })}
-                      className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
-                    />
-                    <span className="text-gray-400">–</span>
-                    <input
-                      type="date"
-                      value={dl.to}
-                      min={dl.from || undefined}
-                      onChange={(e) => setDl({ ...dl, to: e.target.value })}
-                      className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
-                    />
-                  </div>
-                  {(dl.from || dl.to) && (
-                    <button
-                      type="button"
-                      onClick={() => setDl({ ...dl, from: '', to: '' })}
-                      className="text-xs text-gray-500 hover:text-gray-800 mt-1"
-                    >
-                      Clear dates
-                    </button>
-                  )}
-                </div>
-
-                <Choice
-                  label="Columns"
-                  value={dl.columns}
-                  onChange={(v) => setDl({ ...dl, columns: v })}
-                  options={[
-                    { value: 'visible', label: 'Visible columns' },
-                    { value: 'all', label: 'All columns' },
-                  ]}
-                />
-
-                <Choice
-                  label="Format"
-                  value={dl.format}
-                  onChange={(v) => setDl({ ...dl, format: v })}
-                  options={[
-                    { value: 'xlsx', label: 'Excel (.xlsx)' },
-                    { value: 'csv', label: 'CSV' },
-                  ]}
-                />
-
-                {dl.format === 'xlsx' && (
-                  <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={dl.summary}
-                      onChange={(e) => setDl({ ...dl, summary: e.target.checked })}
-                    />
-                    Include summary sheet
-                  </label>
-                )}
-
-                <div className="flex items-center justify-between pt-3 border-t">
-                  <span className="text-xs text-gray-500">{reportRows.length} tickets</span>
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    disabled={reportRows.length === 0}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <ArrowDownTrayIcon className="h-4 w-4" />
-                    Download
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowDownload(true)}
+            disabled={allTickets.length === 0}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <ArrowDownTrayIcon className="h-4 w-4" />
+            Download
+          </button>
         </div>
       </div>
 
@@ -900,44 +875,53 @@ export default function Tickets() {
 
       {/* Pagination */}
       {!loading && sortedTickets.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-3 px-1 shrink-0">
-          <div className="flex items-center gap-3 text-sm text-gray-500">
-            <span>
-              Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedTickets.length)} of {sortedTickets.length} tickets
+        <div className="flex flex-wrap items-center justify-between gap-3 mt-2 px-1 shrink-0 text-sm">
+          <div className="flex items-center gap-3 text-gray-500">
+            <span className="tabular-nums">
+              <b className="font-medium text-gray-800">
+                {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, sortedTickets.length)}
+              </b>{' '}
+              of {sortedTickets.length}
             </span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                updateLayout({ pageSize: Number(e.target.value) })
-                setCurrentPage(1)
-              }}
-              className="border rounded px-2 py-1 text-sm"
-              title="Rows per page"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>{n} / page</option>
-              ))}
-            </select>
+            <span className="h-4 w-px bg-gray-300" />
+            <label className="flex items-center gap-1.5">
+              Rows
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  updateLayout({ pageSize: Number(e.target.value) })
+                  setCurrentPage(1)
+                }}
+                className="bg-transparent text-gray-800 font-medium focus:outline-none cursor-pointer"
+                title="Rows per page"
+              >
+                {PAGE_SIZE_OPTIONS.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
           </div>
-          <div className="flex items-center gap-1">
+          <nav className="flex items-center gap-0.5" aria-label="Pagination">
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1 text-sm rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="h-8 w-8 flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-200 disabled:opacity-30 disabled:hover:bg-transparent"
+              title="Previous page"
             >
-              ‹ Prev
+              <ChevronLeftIcon className="h-4 w-4" />
             </button>
             {getPageNumbers().map((page, idx) =>
               page === '...' ? (
-                <span key={`ellipsis-${idx}`} className="px-2 text-gray-400">…</span>
+                <span key={`ellipsis-${idx}`} className="w-6 text-center text-gray-400">…</span>
               ) : (
                 <button
                   key={page}
                   onClick={() => setCurrentPage(page)}
-                  className={`px-3 py-1 text-sm rounded border ${
+                  aria-current={currentPage === page ? 'page' : undefined}
+                  className={`h-8 min-w-8 px-2 rounded-md tabular-nums ${
                     currentPage === page
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'border-gray-300 hover:bg-gray-100'
+                      ? 'bg-blue-600 text-white font-medium shadow-sm'
+                      : 'text-gray-600 hover:bg-gray-200'
                   }`}
                 >
                   {page}
@@ -947,10 +931,134 @@ export default function Tickets() {
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage === totalPages}
-              className="px-3 py-1 text-sm rounded border border-gray-300 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="h-8 w-8 flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-200 disabled:opacity-30 disabled:hover:bg-transparent"
+              title="Next page"
             >
-              Next ›
+              <ChevronRightIcon className="h-4 w-4" />
             </button>
+          </nav>
+        </div>
+      )}
+
+      {/* Popup download report */}
+      {showDownload && (
+        <div
+          className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4"
+          onMouseDown={(e) => e.target === e.currentTarget && !downloading && setShowDownload(false)}
+        >
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm text-sm">
+            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b">
+              <h3 className="text-base font-semibold text-gray-900">Download report</h3>
+              <button
+                type="button"
+                onClick={() => setShowDownload(false)}
+                className="text-gray-400 hover:text-gray-700"
+                title="Close"
+              >
+                <XMarkIcon className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-3">
+
+              <Choice
+                label="Data"
+                value={dl.scope}
+                onChange={(v) => setDl({ ...dl, scope: v })}
+                options={[
+                  { value: 'view', label: `Current view (${sortedTickets.length})` },
+                  { value: 'all', label: `All tickets (${allTickets.length})` },
+                ]}
+              />
+
+              <div>
+                <span className="block text-xs font-medium text-gray-600 mb-1">Period</span>
+                <select
+                  value={dl.dateField}
+                  onChange={(e) => setDl({ ...dl, dateField: e.target.value })}
+                  className="w-full border rounded-md px-2 py-1.5 text-sm mb-1.5"
+                >
+                  <option value="created_at">by Created date</option>
+                  <option value="resolved_at">by Resolved date</option>
+                  <option value="closed_at">by Closed date</option>
+                </select>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={dl.from}
+                    max={dl.to || undefined}
+                    onChange={(e) => setDl({ ...dl, from: e.target.value })}
+                    className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
+                  />
+                  <span className="text-gray-400">–</span>
+                  <input
+                    type="date"
+                    value={dl.to}
+                    min={dl.from || undefined}
+                    onChange={(e) => setDl({ ...dl, to: e.target.value })}
+                    className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
+                  />
+                </div>
+                {(dl.from || dl.to) && (
+                  <button
+                    type="button"
+                    onClick={() => setDl({ ...dl, from: '', to: '' })}
+                    className="text-xs text-gray-500 hover:text-gray-800 mt-1"
+                  >
+                    Clear dates
+                  </button>
+                )}
+              </div>
+
+              <Choice
+                label="Columns"
+                value={dl.columns}
+                onChange={(v) => setDl({ ...dl, columns: v })}
+                options={[
+                  { value: 'visible', label: 'Visible columns' },
+                  { value: 'all', label: 'All columns' },
+                ]}
+              />
+
+              <Choice
+                label="Format"
+                value={dl.format}
+                onChange={(v) => setDl({ ...dl, format: v })}
+                options={[
+                  { value: 'xlsx', label: 'Excel (.xlsx)' },
+                  { value: 'pdf', label: 'PDF' },
+                ]}
+              />
+
+              <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={dl.summary}
+                  onChange={(e) => setDl({ ...dl, summary: e.target.checked })}
+                />
+                {dl.format === 'pdf' ? 'Include summary page' : 'Include summary sheet'}
+              </label>
+            </div>
+            <div className="flex items-center justify-between px-5 py-3 border-t bg-gray-50 rounded-b-xl">
+              <span className="text-xs text-gray-500">{reportRows.length} tickets</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowDownload(false)}
+                  className="px-3 py-1.5 text-sm border border-gray-300 rounded-md text-gray-700 hover:bg-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownload}
+                  disabled={reportRows.length === 0 || downloading}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <ArrowDownTrayIcon className="h-4 w-4" />
+                  {downloading ? 'Preparing...' : `Download ${dl.format === 'pdf' ? 'PDF' : 'Excel'}`}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
