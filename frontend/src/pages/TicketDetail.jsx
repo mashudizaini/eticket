@@ -164,6 +164,8 @@ export default function TicketDetail() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
+  // NIK user login (AuthContext menyimpannya sebagai employeeNumber)
+  const myNik = user?.employeeNumber || user?.employee_number || ''
   const [ticket, setTicket] = useState(null)
   const [users, setUsers] = useState([])
   const [loading, setLoading] = useState(true)
@@ -191,8 +193,8 @@ export default function TicketDetail() {
 
   // Link "Close Ticket" dari email (?action=close): buka konfirmasi Close sekali, lalu hapus parameternya
   useEffect(() => {
-    if (!ticket || searchParams.get('action') !== 'close' || !user?.employee_number) return
-    const isRequester = ticket.requester_name === user.employee_number
+    if (!ticket || searchParams.get('action') !== 'close' || !myNik) return
+    const isRequester = ticket.requester_name === myNik
     if (ticket.status === 'closed') toast('This ticket is already closed')
     else if (!isRequester) toast.error('Only the requester can close this ticket')
     else if (ticket.status === 'resolved') setShowCloseModal(true)
@@ -201,7 +203,7 @@ export default function TicketDetail() {
     next.delete('action')
     setSearchParams(next, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticket, user?.employee_number])
+  }, [ticket, myNik])
 
   const fetchTicket = async () => {
     try {
@@ -351,7 +353,7 @@ export default function TicketDetail() {
   const userTeam = user?.team?.trim().toUpperCase()
   const canAssign = ['IT', 'PLANT', 'ADM'].includes(userTeam) && ticket.status === 'new'
   const canAction = ['IT', 'PLANT'].includes(userTeam) && ['in_progress', 'pending'].includes(ticket.status)
-  const canClose = ticket.requester_name === user?.employee_number && ticket.status === 'resolved'
+  const canClose = !!myNik && ticket.requester_name === myNik && ticket.status === 'resolved'
   const requestAttachments = (ticket.attachments || []).filter((a) => a.category !== 'evidence')
   const resolveEvidence = (ticket.attachments || []).filter((a) => a.category === 'evidence')
   // Kejadian penutupan terakhir: CLOSE (oleh requester) atau AUTO_CLOSE (otomatis)
