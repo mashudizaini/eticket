@@ -109,6 +109,8 @@ def _fmt(dt) -> str:
 
 def build_resolved_email(ticket: Ticket, evidence_count: int):
     url = f"{settings.APP_URL.rstrip('/')}/tickets/{ticket.id}"
+    # Membuka tiket dengan konfirmasi Close langsung tampil (tetap lewat login SSO)
+    close_url = f"{url}?action=close"
     pic = ticket.pic_fullname or ticket.pic_name or "-"
     requester = ticket.requester_fullname or ticket.requester_name or "Sir/Madam"
     result = "Accepted" if ticket.resolution_status == "accepted" else (
@@ -126,15 +128,17 @@ def build_resolved_email(ticket: Ticket, evidence_count: int):
         ("Evidence", f"{evidence_count} file(s)" if evidence_count else "-"),
     ]
     resolution = ticket.resolution or "-"
-    note = ("Please review the result. If everything is fine, click Close on the ticket. "
-            "The ticket will be closed automatically 3 days after it was resolved.")
+    note = ("Please review the result. If everything is fine, close the ticket. "
+            "It will be closed automatically 3 days after it was resolved.")
 
     body_text = (
         f"Dear {requester},\n\n"
         f"Your ticket has been resolved by the PIC.\n\n"
         + "\n".join(f"{k:16}: {v}" for k, v in rows)
-        + f"\n\nResolution note:\n{resolution}\n\n{note}\n\nView ticket: {url}\n\n"
-        "This email was sent automatically by E-Ticket CKD OTTO. Reply to this email to contact the PIC.\n"
+        + f"\n\nResolution note:\n{resolution}\n\n{note}\n\n"
+        f"Close ticket: {close_url}\nView ticket: {url}\n\n"
+        "Not solved yet? Reply to this email to contact the PIC.\n"
+        "This email was sent automatically by E-Ticket CKD OTTO.\n"
     )
 
     e = html.escape
@@ -152,8 +156,13 @@ def build_resolved_email(ticket: Ticket, evidence_count: int):
   <p style="margin:0 0 4px;color:#6b7280">Resolution note:</p>
   <div style="margin:0 0 16px;padding:12px;background:#f0fdf4;border-radius:6px;white-space:pre-wrap">{e(resolution)}</div>
   <p style="margin:0 0 20px">{e(note)}</p>
-  <p style="margin:0 0 24px"><a href="{e(url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">View Ticket</a></p>
-  <p style="margin:0;font-size:12px;color:#9ca3af">This email was sent automatically by E-Ticket CKD OTTO. Reply to this email to contact the PIC.</p>
+  <p style="margin:0 0 16px">
+    <a href="{e(close_url)}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-weight:bold">Close Ticket</a>
+    &nbsp;
+    <a href="{e(url)}" style="display:inline-block;background:#ffffff;color:#374151;text-decoration:none;padding:9px 17px;border-radius:6px;border:1px solid #d1d5db">View Ticket</a>
+  </p>
+  <p style="margin:0 0 24px;font-size:13px;color:#6b7280">Not solved yet? Reply to this email to contact the PIC.</p>
+  <p style="margin:0;font-size:12px;color:#9ca3af">This email was sent automatically by E-Ticket CKD OTTO.</p>
 </div></body></html>"""
     return subject, body_text, body_html
 

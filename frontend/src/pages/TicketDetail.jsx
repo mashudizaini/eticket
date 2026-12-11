@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { ticketsAPI, dashboardAPI } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
@@ -162,6 +162,7 @@ const activityMeta = (action = '') =>
 export default function TicketDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [ticket, setTicket] = useState(null)
   const [users, setUsers] = useState([])
@@ -187,6 +188,20 @@ export default function TicketDetail() {
     fetchTicket()
     fetchUsers()
   }, [id])
+
+  // Link "Close Ticket" dari email (?action=close): buka konfirmasi Close sekali, lalu hapus parameternya
+  useEffect(() => {
+    if (!ticket || searchParams.get('action') !== 'close' || !user?.employee_number) return
+    const isRequester = ticket.requester_name === user.employee_number
+    if (ticket.status === 'closed') toast('This ticket is already closed')
+    else if (!isRequester) toast.error('Only the requester can close this ticket')
+    else if (ticket.status === 'resolved') setShowCloseModal(true)
+    else toast('This ticket is not resolved yet')
+    const next = new URLSearchParams(searchParams)
+    next.delete('action')
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticket, user?.employee_number])
 
   const fetchTicket = async () => {
     try {
