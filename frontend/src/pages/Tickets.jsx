@@ -13,6 +13,8 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ArrowPathIcon,
+  TableCellsIcon,
+  DocumentTextIcon,
 } from '@heroicons/react/24/outline'
 
 const statusColors = {
@@ -76,24 +78,25 @@ const Badge = ({ value, colors }) => (
 )
 
 // Pilihan bersegmen kecil untuk panel download
-const Choice = ({ label, value, onChange, options }) => (
-  <div>
-    <span className="block text-xs font-medium text-gray-600 mb-1">{label}</span>
-    <div className="flex rounded-md border overflow-hidden">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          onClick={() => onChange(o.value)}
-          className={`flex-1 px-2 py-1 text-xs border-l first:border-l-0 ${
-            value === o.value ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+const Choice = ({ value, onChange, options }) => (
+  <div className="flex p-0.5 rounded-lg bg-gray-100">
+    {options.map((o) => (
+      <button
+        key={o.value}
+        type="button"
+        onClick={() => onChange(o.value)}
+        className={`flex-1 px-3 py-1.5 text-xs rounded-md transition ${
+          value === o.value ? 'bg-white text-gray-900 font-medium shadow-sm' : 'text-gray-500 hover:text-gray-800'
+        }`}
+      >
+        {o.label}
+      </button>
+    ))}
   </div>
+)
+
+const FieldLabel = ({ children }) => (
+  <span className="block text-[11px] font-medium uppercase tracking-wide text-gray-400 mb-1.5">{children}</span>
 )
 
 const DateCell = ({ value }) => (
@@ -549,62 +552,108 @@ export default function Tickets() {
     // Library PDF dimuat hanya saat dibutuhkan
     const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' })
-    const margin = 32
+    const margin = 36
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
+    const INK = [31, 41, 55]
+    const MUTED = [107, 114, 128]
+    const LINE = [229, 231, 235]
 
+    // Header
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(14)
-    doc.text('E-Ticket - Ticket Report', margin, margin + 6)
+    doc.setFontSize(16)
+    doc.setTextColor(...INK)
+    doc.text('Ticket Report', margin, margin + 8)
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(100)
-    doc.text(reportMeta().map(([k, v]) => `${k}: ${v}`).join('   |   '), margin, margin + 22)
-    doc.setTextColor(0)
+    doc.setFontSize(8.5)
+    doc.setTextColor(...MUTED)
+    doc.text(reportMeta().map(([k, v]) => `${k}: ${v}`).join('    ·    '), margin, margin + 26)
+    doc.setDrawColor(...LINE)
+    doc.setLineWidth(0.75)
+    doc.line(margin, margin + 38, pageWidth - margin, margin + 38)
 
-    let y = margin + 36
+    const baseTable = {
+      theme: 'plain',
+      styles: { font: 'helvetica', fontSize: 7.5, textColor: INK, cellPadding: 5, lineColor: LINE, valign: 'middle' },
+      headStyles: { fontStyle: 'bold', textColor: MUTED, fillColor: [243, 244, 246], lineWidth: { bottom: 0.75 } },
+      bodyStyles: { lineWidth: { bottom: 0.5 } },
+    }
+
+    let y = margin + 54
     if (dl.summary) {
-      // Ringkasan: 4 tabel kecil berdampingan
+      // Ringkasan: 4 tabel kecil berdampingan, maks 8 baris + "Others"
       const groups = summaryGroups()
-      const gap = 12
+      const gap = 20
       const w = (pageWidth - margin * 2 - gap * (groups.length - 1)) / groups.length
       let maxY = y
       groups.forEach(([title, entries], i) => {
+        const top = entries.slice(0, 8)
+        const rest = entries.slice(8)
+        const body = top.map(([k, v]) => [k, v])
+        if (rest.length) body.push([`Others (${rest.length})`, rest.reduce((sum, e) => sum + e[1], 0)])
         autoTable(doc, {
+          ...baseTable,
           startY: y,
           margin: { left: margin + i * (w + gap) },
           tableWidth: w,
           head: [[title, 'Tickets']],
-          body: entries.slice(0, 12).concat(
-            entries.length > 12 ? [[`Others (${entries.length - 12})`, entries.slice(12).reduce((s, e) => s + e[1], 0)]] : []
-          ),
-          theme: 'grid',
-          styles: { fontSize: 7.5, cellPadding: 3, overflow: 'ellipsize' },
-          headStyles: { fillColor: [37, 99, 235], textColor: 255 },
-          columnStyles: { 1: { halign: 'right', cellWidth: 44 } },
+          body,
+          styles: { ...baseTable.styles, overflow: 'ellipsize' },
+          columnStyles: { 1: { halign: 'right', cellWidth: 46 } },
+          didParseCell: (d) => {
+            if (d.section === 'body' && d.column.index === 0) d.cell.text = d.cell.text.map((x) => (x.charAt(0).toUpperCase() + x.slice(1)).replace('_', ' '))
+          },
         })
         maxY = Math.max(maxY, doc.lastAutoTable.finalY)
       })
-      y = maxY + 16
+      y = maxY + 24
     }
 
-    autoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin, bottom: 28 },
-      head: [['No', ...cols.map((c) => c.label)]],
-      body: reportRows.map((t, i) => [i + 1, ...cols.map((c) => String(c.exportValue(t) ?? '-'))]),
-      theme: 'striped',
-      styles: { fontSize: 7.5, cellPadding: 3, valign: 'middle' },
-      headStyles: { fillColor: [31, 41, 55], textColor: 255 },
-      columnStyles: { 0: { halign: 'right', cellWidth: 26 } },
-      didDrawPage: () => {
-        const page = doc.internal.getCurrentPageInfo().pageNumber
-        doc.setFontSize(8)
-        doc.setTextColor(150)
-        doc.text(`Page ${page}`, pageWidth - margin, pageHeight - 14, { align: 'right' })
-        doc.setTextColor(0)
-      },
+    // Tabel tiket: lebar kolom tetap, Title mengisi sisa ruang
+    const WIDTHS = {
+      ticket_id: 96, requester: 84, team: 84, category: 58, priority: 46,
+      status: 52, pic: 84, created_at: 58, resolved_at: 58, closed_at: 58,
+    }
+    const RAW_DATE = { created_at: (t) => t.created_at, resolved_at: (t) => t.resolved_at, closed_at: closedAt }
+    const pdfDate = (d) => {
+      if (!d) return '-'
+      const dt = new Date(d)
+      const day = dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      const time = dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      return `${day}\n${time}`
+    }
+    const cap = (v) => (v ? String(v).replace('_', ' ').replace(/^./, (c) => c.toUpperCase()) : '-')
+    const pdfValue = (c, t) => {
+      if (RAW_DATE[c.key]) return pdfDate(RAW_DATE[c.key](t))
+      if (c.key === 'priority' || c.key === 'status') return cap(t[c.key])
+      return String(c.exportValue(t) ?? '-')
+    }
+    const columnStyles = { 0: { halign: 'right', cellWidth: 24, textColor: MUTED } }
+    cols.forEach((c, i) => {
+      if (WIDTHS[c.key]) columnStyles[i + 1] = { cellWidth: WIDTHS[c.key] }
     })
+
+    autoTable(doc, {
+      ...baseTable,
+      startY: y,
+      margin: { left: margin, right: margin, top: margin, bottom: 36 },
+      head: [['No', ...cols.map((c) => c.label)]],
+      body: reportRows.map((t, i) => [i + 1, ...cols.map((c) => pdfValue(c, t))]),
+      alternateRowStyles: { fillColor: [249, 250, 251] },
+      columnStyles,
+      rowPageBreak: 'avoid',
+    })
+
+    // Footer di setiap halaman
+    const pages = doc.getNumberOfPages()
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.5)
+      doc.setTextColor(...MUTED)
+      doc.text('E-Ticket CKD OTTO', margin, pageHeight - 18)
+      doc.text(`Page ${i} of ${pages}`, pageWidth - margin, pageHeight - 18, { align: 'right' })
+    }
     doc.save(`${fileBase}.pdf`)
   }
 
@@ -952,105 +1001,143 @@ export default function Tickets() {
           className="fixed inset-0 bg-gray-900/40 flex items-center justify-center z-50 p-4"
           onMouseDown={(e) => e.target === e.currentTarget && !downloading && setShowDownload(false)}
         >
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm text-sm">
-            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b">
-              <h3 className="text-base font-semibold text-gray-900">Download report</h3>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md text-sm">
+            <div className="flex items-start justify-between px-6 pt-5">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900">Download report</h3>
+                <p className="text-xs text-gray-500 mt-0.5">Export tickets with the current sort order.</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowDownload(false)}
-                className="text-gray-400 hover:text-gray-700"
+                className="p-1 -mr-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100"
                 title="Close"
               >
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
-            <div className="px-5 py-4 space-y-3">
 
-              <Choice
-                label="Data"
-                value={dl.scope}
-                onChange={(v) => setDl({ ...dl, scope: v })}
-                options={[
-                  { value: 'view', label: `Current view (${viewRows.length})` },
-                  { value: 'all', label: `All tickets (${allRows.length})` },
-                ]}
-              />
+            <div className="px-6 py-5 space-y-5">
+              {/* Format */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { value: 'xlsx', label: 'Excel', hint: '.xlsx spreadsheet', icon: TableCellsIcon, tone: 'text-green-600 bg-green-50' },
+                  { value: 'pdf', label: 'PDF', hint: 'Printable document', icon: DocumentTextIcon, tone: 'text-red-600 bg-red-50' },
+                ].map((f) => (
+                  <button
+                    key={f.value}
+                    type="button"
+                    onClick={() => setDl({ ...dl, format: f.value })}
+                    className={`flex items-center gap-3 p-3 rounded-xl border text-left transition ${
+                      dl.format === f.value ? 'border-blue-500 ring-1 ring-blue-500' : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <span className={`h-9 w-9 rounded-lg flex items-center justify-center ${f.tone}`}>
+                      <f.icon className="h-5 w-5" />
+                    </span>
+                    <span>
+                      <span className="block font-medium text-gray-900">{f.label}</span>
+                      <span className="block text-xs text-gray-500">{f.hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
 
               <div>
-                <span className="block text-xs font-medium text-gray-600 mb-1">Period</span>
-                <select
-                  value={dl.dateField}
-                  onChange={(e) => setDl({ ...dl, dateField: e.target.value })}
-                  className="w-full border rounded-md px-2 py-1.5 text-sm mb-1.5"
-                >
-                  <option value="created_at">by Created date</option>
-                  <option value="resolved_at">by Resolved date</option>
-                  <option value="closed_at">by Closed date</option>
-                </select>
-                <div className="flex items-center gap-1.5">
+                <FieldLabel>Data</FieldLabel>
+                <Choice
+                  value={dl.scope}
+                  onChange={(v) => setDl({ ...dl, scope: v })}
+                  options={[
+                    { value: 'view', label: `Current view · ${viewRows.length}` },
+                    { value: 'all', label: `All tickets · ${allRows.length}` },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <FieldLabel>Period</FieldLabel>
+                  {(dl.from || dl.to) && (
+                    <button
+                      type="button"
+                      onClick={() => setDl({ ...dl, from: '', to: '' })}
+                      className="text-xs text-blue-600 hover:text-blue-800 mb-1.5"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-[auto_1fr_1fr] gap-2">
+                  <select
+                    value={dl.dateField}
+                    onChange={(e) => setDl({ ...dl, dateField: e.target.value })}
+                    className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  >
+                    <option value="created_at">Created</option>
+                    <option value="resolved_at">Resolved</option>
+                    <option value="closed_at">Closed</option>
+                  </select>
                   <input
                     type="date"
                     value={dl.from}
                     max={dl.to || undefined}
                     onChange={(e) => setDl({ ...dl, from: e.target.value })}
-                    className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
+                    className="min-w-0 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    title="From"
                   />
-                  <span className="text-gray-400">–</span>
                   <input
                     type="date"
                     value={dl.to}
                     min={dl.from || undefined}
                     onChange={(e) => setDl({ ...dl, to: e.target.value })}
-                    className="flex-1 min-w-0 border rounded-md px-2 py-1 text-sm"
+                    className="min-w-0 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    title="To"
                   />
                 </div>
-                {(dl.from || dl.to) && (
-                  <button
-                    type="button"
-                    onClick={() => setDl({ ...dl, from: '', to: '' })}
-                    className="text-xs text-gray-500 hover:text-gray-800 mt-1"
-                  >
-                    Clear dates
-                  </button>
-                )}
               </div>
 
-              <Choice
-                label="Columns"
-                value={dl.columns}
-                onChange={(v) => setDl({ ...dl, columns: v })}
-                options={[
-                  { value: 'visible', label: 'Visible columns' },
-                  { value: 'all', label: 'All columns' },
-                ]}
-              />
-
-              <Choice
-                label="Format"
-                value={dl.format}
-                onChange={(v) => setDl({ ...dl, format: v })}
-                options={[
-                  { value: 'xlsx', label: 'Excel (.xlsx)' },
-                  { value: 'pdf', label: 'PDF' },
-                ]}
-              />
-
-              <label className="flex items-center gap-2 text-gray-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={dl.summary}
-                  onChange={(e) => setDl({ ...dl, summary: e.target.checked })}
+              <div>
+                <FieldLabel>Columns</FieldLabel>
+                <Choice
+                  value={dl.columns}
+                  onChange={(v) => setDl({ ...dl, columns: v })}
+                  options={[
+                    { value: 'visible', label: 'Visible columns' },
+                    { value: 'all', label: 'All columns' },
+                  ]}
                 />
-                {dl.format === 'pdf' ? 'Include summary page' : 'Include summary sheet'}
-              </label>
+              </div>
+
+              {/* Toggle ringkasan */}
+              <button
+                type="button"
+                role="switch"
+                aria-checked={dl.summary}
+                onClick={() => setDl({ ...dl, summary: !dl.summary })}
+                className="w-full flex items-center justify-between"
+              >
+                <span className="text-left">
+                  <span className="block text-sm text-gray-800">Include summary</span>
+                  <span className="block text-xs text-gray-500">
+                    Totals by status, priority, team and PIC {dl.format === 'pdf' ? 'on the first page' : 'in a separate sheet'}
+                  </span>
+                </span>
+                <span className={`relative h-5 w-9 rounded-full transition shrink-0 ${dl.summary ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                  <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${dl.summary ? 'left-[18px]' : 'left-0.5'}`} />
+                </span>
+              </button>
             </div>
-            <div className="flex items-center justify-between px-5 py-3 border-t bg-gray-50 rounded-b-xl">
-              <span className="text-xs text-gray-500">{reportRows.length} tickets</span>
+
+            <div className="flex items-center justify-between gap-3 px-6 py-4 border-t">
+              <span className="text-xs text-gray-500">
+                <b className="text-gray-900 font-semibold tabular-nums">{reportRows.length}</b> tickets
+              </span>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setShowDownload(false)}
-                  className="px-3 py-1.5 text-sm border border-gray-300 rounded-md text-gray-700 hover:bg-white"
+                  className="px-4 py-2 text-sm rounded-lg text-gray-700 hover:bg-gray-100"
                 >
                   Cancel
                 </button>
@@ -1058,7 +1145,7 @@ export default function Tickets() {
                   type="button"
                   onClick={handleDownload}
                   disabled={reportRows.length === 0 || downloading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ArrowDownTrayIcon className="h-4 w-4" />
                   {downloading ? 'Preparing...' : `Download ${dl.format === 'pdf' ? 'PDF' : 'Excel'}`}
