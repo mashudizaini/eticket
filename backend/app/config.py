@@ -27,6 +27,18 @@ class Settings(BaseSettings):
     APP_NAME: str = "E-Ticket API"
     DEBUG: bool = True
 
+    # Notifikasi email (SMTP). Nonaktif sampai EMAIL_ENABLED=true & SMTP_HOST/SMTP_FROM diisi
+    EMAIL_ENABLED: bool = False
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_SECURITY: str = "starttls"  # starttls | ssl | none
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_FROM_NAME: str = "E-Ticket CKD OTTO"
+    SMTP_HELO: str = ""  # nama host untuk EHLO, mis. helpdesk.ckd-otto.com (Google SMTP relay)
+    APP_URL: str = "http://helpdesk.ckd-otto.com"  # untuk link di email
+
     # File Upload
     UPLOAD_DIR: str = "uploads"
     MAX_FILE_SIZE: int = 2 * 1024 * 1024  # 2MB

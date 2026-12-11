@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List, Optional
@@ -11,6 +11,7 @@ import random
 from app.database import get_db, get_oracle_db
 from app.config import get_settings
 from app.dependencies import get_current_user, CurrentUser
+from app.services.notify import email_enabled, notify_ticket_resolved
 from app.models.ticket import Ticket, TicketAttachment, TicketHistory
 from app.schemas.ticket import (
     TicketCreate,
@@ -550,6 +551,7 @@ async def upload_resolve_evidence(
 def resolve_ticket(
     ticket_id: str,
     data: TicketFinish,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
@@ -590,6 +592,11 @@ def resolve_ticket(
     db.add(history)
 
     db.commit()
+
+    # Email ke requester dikirim setelah response (gagal kirim tidak menggagalkan resolve)
+    if email_enabled():
+        background_tasks.add_task(notify_ticket_resolved, ticket.id)
+
     return {"message": f"Ticket {action.lower()}", "ticket_id": ticket_id}
 
 

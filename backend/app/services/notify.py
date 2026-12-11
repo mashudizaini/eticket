@@ -1,0 +1,195 @@
+"""
+Notifikasi email E-Ticket.
+
+Dipanggil sebagai background task setelah response dikirim, sehingga kegagalan
+SMTP tidak pernah menggagalkan aksi tiket (mis. resolve tetap berhasil).
+Aktif hanya jika EMAIL_ENABLED=true dan SMTP_HOST terisi.
+"""
+
+import html
+import smtplib
+import ssl
+from email.message import EmailMessage
+from email.utils import formataddr, make_msgid
+from typing import Optional
+
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.database import SessionLocal, OracleSessionLocal
+from app.models.ticket import Ticket, TicketAttachment, TicketHistory
+from app.models.user_local import UserLocal
+
+settings = get_settings()
+
+
+def email_enabled() -> bool:
+    return bool(settings.EMAIL_ENABLED and settings.SMTP_HOST and settings.SMTP_FROM)
+
+
+def _valid_email(addr: Optional[str]) -> Optional[str]:
+    addr = (addr or "").strip()
+    return addr if "@" in addr and " " not in addr and len(addr) <= 254 else None
+
+
+def get_requester_email(pg_db: Session, nik: Optional[str]) -> Optional[str]:
+    """Email requester: Oracle VUSER_TICKET (by NIK), cadangan email login SSO di tabel users."""
+    if not nik:
+        return None
+    try:
+        oracle_db = OracleSessionLocal()
+        try:
+            row = oracle_db.execute(
+                text("""
+                    SELECT LOWER(TRIM(EMAIL_ADDRESS))
+                    FROM VUSER_TICKET
+                    WHERE TRIM(EMPLOYEE_NUMBER) = :nik
+                      AND EMAIL_ADDRESS IS NOT NULL
+                      AND ROWNUM = 1
+                """),
+                {"nik": nik.strip()},
+            ).fetchone()
+        finally:
+            oracle_db.close()
+        if row and _valid_email(row[0]):
+            return row[0]
+    except Exception as e:
+        print(f"[EMAIL] Oracle lookup email gagal untuk NIK {nik}: {e}")
+
+    user = (
+        pg_db.query(UserLocal)
+        .filter(UserLocal.employee_number == nik.strip(), UserLocal.email.isnot(None))
+        .order_by(UserLocal.updated_at.desc())
+        .first()
+    )
+    return _valid_email(user.email) if user else None
+
+
+def send_email(to: str, subject: str, body_text: str, body_html: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = formataddr((settings.SMTP_FROM_NAME, settings.SMTP_FROM))
+    msg["To"] = to
+    msg["Message-ID"] = make_msgid(domain=settings.SMTP_FROM.split("@")[-1])
+    msg.set_content(body_text)
+    msg.add_alternative(body_html, subtype="html")
+
+    security = (settings.SMTP_SECURITY or "starttls").lower()
+    timeout = 20
+    helo = settings.SMTP_HELO or None  # Google SMTP relay mencocokkan domain HELO
+    if security == "ssl":
+        server = smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=timeout,
+                                  local_hostname=helo, context=ssl.create_default_context())
+    else:
+        server = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=timeout,
+                              local_hostname=helo)
+    try:
+        server.ehlo()
+        if security == "starttls":
+            server.starttls(context=ssl.create_default_context())
+            server.ehlo()
+        if settings.SMTP_USER:
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.send_message(msg)
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            pass
+
+
+def _fmt(dt) -> str:
+    return dt.strftime("%d-%m-%Y %H:%M") if dt else "-"
+
+
+def build_resolved_email(ticket: Ticket, evidence_count: int):
+    url = f"{settings.APP_URL.rstrip('/')}/tickets/{ticket.id}"
+    pic = ticket.pic_fullname or ticket.pic_name or "-"
+    requester = ticket.requester_fullname or ticket.requester_name or "Bapak/Ibu"
+    result = "Diterima (accepted)" if ticket.resolution_status == "accepted" else (
+        "Ditolak (declined)" if ticket.resolution_status == "declined" else (ticket.resolution_status or "-")
+    )
+    subject = f"[E-Ticket] Tiket {ticket.ticket_id} telah diselesaikan - {ticket.title}"
+
+    rows = [
+        ("Ticket ID", ticket.ticket_id),
+        ("Judul", ticket.title or "-"),
+        ("Team", ticket.team_desc or ticket.department or "-"),
+        ("PIC", pic),
+        ("Hasil", result),
+        ("Tanggal resolve", _fmt(ticket.resolved_at)),
+        ("Evidence", f"{evidence_count} file" if evidence_count else "-"),
+    ]
+    resolution = ticket.resolution or "-"
+    note = ("Silakan cek hasilnya. Jika sudah sesuai, klik Close pada tiket. "
+            "Tiket akan tertutup otomatis 3 hari setelah resolve.")
+
+    body_text = (
+        f"Yth. {requester},\n\n"
+        f"Tiket Anda telah diselesaikan oleh PIC.\n\n"
+        + "\n".join(f"{k:16}: {v}" for k, v in rows)
+        + f"\n\nCatatan penyelesaian:\n{resolution}\n\n{note}\n\nLihat tiket: {url}\n\n"
+        "Email ini dikirim otomatis oleh E-Ticket CKD OTTO. Mohon tidak membalas email ini.\n"
+    )
+
+    e = html.escape
+    table_rows = "".join(
+        f'<tr><td style="padding:4px 12px 4px 0;color:#6b7280;white-space:nowrap">{e(k)}</td>'
+        f'<td style="padding:4px 0;color:#111827">{e(str(v))}</td></tr>'
+        for k, v in rows
+    )
+    body_html = f"""<!DOCTYPE html>
+<html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111827;margin:0;padding:24px;background:#f9fafb">
+<div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:24px">
+  <p style="margin:0 0 16px">Yth. {e(requester)},</p>
+  <p style="margin:0 0 16px">Tiket Anda telah <b>diselesaikan</b> oleh PIC.</p>
+  <table style="border-collapse:collapse;margin:0 0 16px">{table_rows}</table>
+  <p style="margin:0 0 4px;color:#6b7280">Catatan penyelesaian:</p>
+  <div style="margin:0 0 16px;padding:12px;background:#f0fdf4;border-radius:6px;white-space:pre-wrap">{e(resolution)}</div>
+  <p style="margin:0 0 20px">{e(note)}</p>
+  <p style="margin:0 0 24px"><a href="{e(url)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px">Lihat Tiket</a></p>
+  <p style="margin:0;font-size:12px;color:#9ca3af">Email ini dikirim otomatis oleh E-Ticket CKD OTTO. Mohon tidak membalas email ini.</p>
+</div></body></html>"""
+    return subject, body_text, body_html
+
+
+def notify_ticket_resolved(ticket_pk: int) -> None:
+    """Background task: kirim email ke requester bahwa tiket sudah di-resolve, catat di timeline."""
+    if not email_enabled():
+        return
+    db = SessionLocal()
+    try:
+        ticket = db.query(Ticket).filter(Ticket.id == ticket_pk).first()
+        if not ticket:
+            return
+        to = get_requester_email(db, ticket.requester_name)
+        if not to:
+            print(f"[EMAIL] Tiket {ticket.ticket_id}: email requester {ticket.requester_name} tidak ditemukan, notifikasi dilewati")
+            db.add(TicketHistory(
+                ticket_id=ticket.id, action="EMAIL",
+                description="Notifikasi resolve tidak terkirim: email requester tidak ditemukan",
+                actor_name="system",
+            ))
+            db.commit()
+            return
+
+        evidence_count = db.query(TicketAttachment).filter(
+            TicketAttachment.ticket_id == ticket.id,
+            TicketAttachment.category == "evidence",
+        ).count()
+        subject, body_text, body_html = build_resolved_email(ticket, evidence_count)
+        try:
+            send_email(to, subject, body_text, body_html)
+            print(f"[EMAIL] Tiket {ticket.ticket_id}: notifikasi resolve terkirim ke {to}")
+            desc = f"Notifikasi resolve dikirim ke {to}"
+        except Exception as e:
+            print(f"[EMAIL] Tiket {ticket.ticket_id}: GAGAL kirim ke {to}: {e}")
+            desc = f"Notifikasi resolve GAGAL dikirim ke {to}"
+        db.add(TicketHistory(ticket_id=ticket.id, action="EMAIL", description=desc, actor_name="system"))
+        db.commit()
+    except Exception as e:
+        print(f"[EMAIL] Error notifikasi resolve tiket id {ticket_pk}: {e}")
+        db.rollback()
+    finally:
+        db.close()

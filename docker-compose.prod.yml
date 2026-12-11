@@ -55,6 +55,17 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: 480
       DEBUG: "false"
       TZ: ${TZ:-Asia/Jakarta}
+      # Notifikasi email (isi di .env server; nonaktif jika EMAIL_ENABLED bukan true)
+      EMAIL_ENABLED: ${EMAIL_ENABLED:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-E-Ticket CKD OTTO}
+      SMTP_HELO: ${SMTP_HELO:-}
+      APP_URL: ${APP_URL:-http://helpdesk.ckd-otto.com}
     # Port tidak di-expose ke host (hanya melalui nginx)
     expose:
       - "8000"
