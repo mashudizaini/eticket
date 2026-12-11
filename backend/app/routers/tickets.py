@@ -60,11 +60,12 @@ STATUS_CLOSED = "closed"
 STATUS_CANCELLED = "cancelled"
 
 # Solver users who can see all tickets (by username)
-ADMIN_USERS = ["system", "itsupport", "itsupport@ckd-otto.com", "mashudi@ckd-otto.com", "usep@ckd-otto.com"]
+ADMIN_USERS = ["system", "itsupport", "itsupport@ckd-otto.com", "mashudi@ckd-otto.com", "achmad.maulana@ckd-otto.com", "usep@ckd-otto.com"]
 
 # Solver employees: can see all tickets and resolve/postpone/cancel (by employee_number)
-# MASHUDI (A24010), HARDRYAN PRASETYO UTOMO (A24010), USEP HERMAWAN FAJAR (A20001)
-SOLVER_EMPLOYEES = ["A25002", "A24010", "A20001"]
+# MASHUDI (A25002), HARDRYAN PRASETYO UTOMO (A24010), USEP HERMAWAN FAJAR (A20001),
+# ACHMAD MAULANA MASYHUR (A26003, pengganti Mashudi)
+SOLVER_EMPLOYEES = ["A25002", "A24010", "A20001", "A26003"]
 
 # Teams allowed to resolve tickets
 RESOLVE_TEAMS = ["IT", "PLANT"]

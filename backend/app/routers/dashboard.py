@@ -18,8 +18,8 @@ STATUS_CLOSED = "closed"
 STATUS_CANCELLED = "cancelled"
 
 # Solver users who can see all tickets
-SOLVER_EMPLOYEE_NUMBERS = ["A24010", "A20001", "A25002"]  # Employee IDs
-SOLVER_USERNAMES = ["system", "itsupport", "itsupport@ckd-otto.com", "mashudi@ckd-otto.com", "usep@ckd-otto.com"]  # Usernames
+SOLVER_EMPLOYEE_NUMBERS = ["A24010", "A20001", "A25002", "A26003"]  # Employee IDs
+SOLVER_USERNAMES = ["system", "itsupport", "itsupport@ckd-otto.com", "mashudi@ckd-otto.com", "achmad.maulana@ckd-otto.com", "usep@ckd-otto.com"]  # Usernames
 
 
 @router.get("/stats", response_model=DashboardStats)
