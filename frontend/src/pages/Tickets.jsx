@@ -47,6 +47,8 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100]
 const MIN_COL_WIDTH = 60
 const NO_COL_WIDTH = 44
 const LAYOUT_KEY = 'eticket_tickets_report_v1'
+// Urutan default: tiket terbaru di atas (dipakai jika user belum memilih urutan)
+const DEFAULT_SORT = { key: 'created_at', dir: 'desc' }
 
 const formatDate = (date) =>
   new Date(date).toLocaleDateString('id-ID', {
@@ -156,7 +158,7 @@ const defaultLayout = () => ({
   order: COLUMNS.map((c) => c.key),
   hidden: COLUMNS.filter((c) => c.hiddenByDefault).map((c) => c.key),
   widths: {},
-  sort: null, // { key, dir: 'asc' | 'desc' }
+  sort: null, // { key, dir: 'asc' | 'desc' }; null = DEFAULT_SORT (terbaru)
   pageSize: 10,
 })
 
@@ -326,31 +328,37 @@ export default function Tickets() {
   const colWidth = (c) => layout.widths[c.key] || c.width
   const tableWidth = NO_COL_WIDTH + visibleColumns.reduce((sum, c) => sum + colWidth(c), 0)
 
+  const activeSort = layout.sort || DEFAULT_SORT
+
   const sortedTickets = useMemo(() => {
-    if (!layout.sort) return tickets
-    const col = COLUMN_MAP[layout.sort.key]
-    const dir = layout.sort.dir === 'desc' ? -1 : 1
+    const col = COLUMN_MAP[activeSort.key]
+    const dir = activeSort.dir === 'desc' ? -1 : 1
     const isEmpty = (v) => v === null || v === undefined || v === ''
+    // Nilai sama (mis. priority sama) -> tiket terbaru dulu
+    const newestFirst = (a, b) => (toTime(b.created_at) || 0) - (toTime(a.created_at) || 0) || b.id - a.id
     return [...tickets].sort((a, b) => {
       const va = col.sortValue(a)
       const vb = col.sortValue(b)
-      if (isEmpty(va) && isEmpty(vb)) return 0
+      if (isEmpty(va) && isEmpty(vb)) return newestFirst(a, b)
       if (isEmpty(va)) return 1 // kosong selalu di bawah
       if (isEmpty(vb)) return -1
-      return compareValues(va, vb) * dir
+      return compareValues(va, vb) * dir || newestFirst(a, b)
     })
-  }, [tickets, layout.sort])
+  }, [tickets, activeSort.key, activeSort.dir])
 
   const updateLayout = (patch) => setLayout((prev) => ({ ...prev, ...patch }))
 
-  // Klik judul kolom: naik → turun → tanpa sort
+  // Klik judul kolom: kolom baru -> naik; kolom yang sama -> bolak-balik naik/turun.
+  // Kembali ke default (terbaru) lewat tombol x di atas tabel.
   const toggleSort = (key) => {
     // Lepas mouse setelah resize memicu event click di judul kolom: abaikan
     if (Date.now() - lastResizeEndRef.current < 300) return
-    const cur = layout.sort
-    let next = { key, dir: 'asc' }
-    if (cur?.key === key) next = cur.dir === 'asc' ? { key, dir: 'desc' } : null
-    updateLayout({ sort: next })
+    const next =
+      activeSort.key === key
+        ? { key, dir: activeSort.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: 'asc' }
+    const isDefault = next.key === DEFAULT_SORT.key && next.dir === DEFAULT_SORT.dir
+    updateLayout({ sort: isDefault ? null : next })
     setCurrentPage(1)
   }
 
@@ -613,7 +621,7 @@ export default function Tickets() {
             type="button"
             onClick={() => setSort(null)}
             className="text-gray-400 hover:text-gray-700"
-            title="Hapus urutan"
+            title="Kembali ke urutan default (tiket terbaru)"
           >
             <XMarkIcon className="h-4 w-4" />
           </button>
@@ -645,18 +653,18 @@ export default function Tickets() {
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">#</th>
                 {visibleColumns.map((c) => {
-                  const active = layout.sort?.key === c.key
+                  const active = activeSort.key === c.key
                   return (
                     <th
                       key={c.key}
                       onClick={() => toggleSort(c.key)}
                       className="group relative px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase cursor-pointer select-none hover:bg-gray-100"
-                      title="Klik untuk urutkan (naik / turun / tanpa urutan)"
+                      title="Klik untuk urutkan (naik / turun)"
                     >
                       <span className="flex items-center gap-1 pr-2">
                         <span className="truncate">{c.label}</span>
                         <span className={active ? 'text-blue-600' : 'text-gray-300 group-hover:text-gray-400'}>
-                          {active ? (layout.sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+                          {active ? (activeSort.dir === 'asc' ? '▲' : '▼') : '↕'}
                         </span>
                       </span>
                       {/* Handle resize */}
