@@ -470,20 +470,26 @@ export default function Tickets() {
   // ---- Download report ----
   const dateValue = (t, field) => (field === 'closed_at' ? closedAt(t) : t[field])
 
-  const reportRows = useMemo(() => {
-    let rows = dl.scope === 'all' ? sortList(allTickets) : sortedTickets
+  // Filter periode (tanggal Created/Resolved/Closed) untuk report
+  const applyPeriod = (rows) => {
     const from = dl.from ? new Date(`${dl.from}T00:00:00`).getTime() : null
     const to = dl.to ? new Date(`${dl.to}T23:59:59.999`).getTime() : null
-    if (from || to) {
-      rows = rows.filter((t) => {
-        const v = toTime(dateValue(t, dl.dateField))
-        if (v === null) return false
-        return (!from || v >= from) && (!to || v <= to)
-      })
-    }
-    return rows
+    if (!from && !to) return rows
+    return rows.filter((t) => {
+      const v = toTime(dateValue(t, dl.dateField))
+      if (v === null) return false
+      return (!from || v >= from) && (!to || v <= to)
+    })
+  }
+
+  // Jumlah per pilihan Data sudah termasuk filter periode, agar sama dengan yang diunduh
+  const viewRows = useMemo(() => applyPeriod(sortedTickets),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dl, allTickets, sortedTickets])
+    [dl.from, dl.to, dl.dateField, sortedTickets])
+  const allRows = useMemo(() => applyPeriod(sortList(allTickets)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dl.from, dl.to, dl.dateField, allTickets, activeSort.key, activeSort.dir])
+  const reportRows = dl.scope === 'all' ? allRows : viewRows
 
   const countBy = (rows, fn) => {
     const m = {}
@@ -965,8 +971,8 @@ export default function Tickets() {
                 value={dl.scope}
                 onChange={(v) => setDl({ ...dl, scope: v })}
                 options={[
-                  { value: 'view', label: `Current view (${sortedTickets.length})` },
-                  { value: 'all', label: `All tickets (${allTickets.length})` },
+                  { value: 'view', label: `Current view (${viewRows.length})` },
+                  { value: 'all', label: `All tickets (${allRows.length})` },
                 ]}
               />
 
